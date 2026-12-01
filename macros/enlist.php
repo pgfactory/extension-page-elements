@@ -85,7 +85,7 @@ return function ($args = '')
 
             'setDefaults' => ['[bool] If true, sets persistent options: '.
                 '[freezeTime,sendConfirmation,notifyOwner,obfuscate,admin,adminEmail,class,deadline].'.
-                'Thus, subsequent instances of enlist() may omit these options.', true],
+                'Thus, subsequent instances of enlist() may omit these options.', false],
 
             'rejectRobots' => ['If true, instructions are added to the head tag to reject search-engine robots.', true],
         ],
