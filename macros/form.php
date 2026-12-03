@@ -164,7 +164,7 @@ Syntax: ``field-name: { field arguments, \... }``
 `text, password, email, textarea, hidden, url,
 date, datetime (resp. datetime-local), time, month,
 number, integer, range, tel, 
-radio, checkbox, dropdown, select, multiselect, countedchoices, upload, multiupload, bypassed, 
+radio, checkbox, dropdown, select, multiselect, countedchoices, upload, multiupload, bypassed, literal, 
 button, reset, submit, cancel`
 
 Default type: **text**  
@@ -189,6 +189,8 @@ All:
 : - description     8em>> [string] text next/below input field
 : - antiSpam        8em>> [string] -> see below
 : - columnHeader    8em>> [string] -> if set, replaces 'label' as column header for the output table
+: - before    8em>> [string] -> if set, value is injected at the top of the element
+: - after    8em>> [string] -> if set, value is injected at the bottom of the element
 
 textarea:
 : - reveal      >> [string|true] If set, textarea is hidden until label is clicked

@@ -259,6 +259,8 @@ class PfyForm extends Form
     protected string|false $formDataId = false;
     protected string|false $tableId = false;
     private array $origDataRec;
+    private string $beforeFormElem;
+    private string $afterFormElem;
 
     /**
      * @param $formOptions
@@ -1425,7 +1427,11 @@ class PfyForm extends Form
     {
         // special case: type literal -> just output literal
         if (($rec['type']??false) === 'literal') {
-            return $rec['html']??'';
+            $html = $rec['html'] ?? '';
+            if (!str_contains($html, '<')) {
+                $html = "<div class='pfy-form-literal'>$html</div>";
+            }
+            return $html;
         }
 
         $_name = strtolower($name);
@@ -1474,6 +1480,8 @@ class PfyForm extends Form
         }
         $type = $this->determineType($_name, $rec['type'] ?? false);
         $attr = '';
+
+        $this->handleBeforeAndAfter($rec); // -> attributes 'before' and 'after'
 
         // if nette forms applied a value, turn it into a data-value (same for checked and selected):
         list($input, $dataAttrib) = $this->applyFormFieldValues($input, $type, $name);
@@ -1569,9 +1577,6 @@ class PfyForm extends Form
         } elseif (($type === 'textarea') && ($rec['reveal'] ?? false)) {
             $html = $this->renderFormElement_textarea($rec, $name, $class, $input, $dataAttrib);
 
-        } elseif ($type === 'literal') {
-            $html .= $rec['html'] ?? '';
-
         } elseif (str_contains(',cancel,submit,reset,formbutton,newrec,', ",$type,")) {
             // 'formbutton' is used to place a button inside the .pfy-form-buttons wrapper:
             $type = ($type === 'formbutton') ? 'button' : $type;
@@ -1596,7 +1601,7 @@ class PfyForm extends Form
             $html = (string)$elem->getControl();
             $html = <<<EOT
 <div class="pfy-elem-wrapper pfy-button-wrapper">
-$html
+$this->beforeFormElem$html$this->afterFormElem
 </div>
 EOT;
 
@@ -1629,7 +1634,7 @@ EOT;
         $html = <<<EOT
 
 <div class="pfy-elem-wrapper pfy-textarea $class"$dataAttrib>
-  <div class="mdp-accordion-group">
+  $this->beforeFormElem<div class="mdp-accordion-group">
 	<details class="mdp-accordion">
 		<summary><span>$controllerLabel</span></summary>
 		<div class="mdp-accordion-body">
@@ -1638,7 +1643,7 @@ EOT;
             </span>
 		</div>
 	</details>
-  </div>
+  </div>$this->afterFormElem
 </div>
 <!-- _________________ pfy-elem-wrapper -->
 
@@ -1699,11 +1704,11 @@ EOT;
         $html = <<<EOT
 
 <div class="pfy-elem-wrapper pfy-$type $class"$dataAttrib>
-
+$this->beforeFormElem
     $label
     $input
     $errors
-</div><!-- /pfy-elem-wrapper -->
+$this->afterFormElem</div><!-- /pfy-elem-wrapper -->
 
 
 EOT;
@@ -1741,11 +1746,11 @@ EOT;
         $html = <<<EOT
 
 <div class="pfy-elem-wrapper pfy-$type $class"$dataAttr><!-- pfy-elem-wrapper -->
-
+$this->beforeFormElem
 $label
 $input
 $errors
-</div>
+$this->afterFormElem</div>
 <!-- _________________ /pfy-elem-wrapper -->
 
 
@@ -2092,9 +2097,9 @@ EOT;
             $html = $this->renderFormHintBanner();
             $html .= <<<EOT
 <div class="pfy-elem-wrapper pfy-form-buttons">
-<span class="pfy-input-wrapper">
+$this->beforeFormElem<span class="pfy-input-wrapper">
 $this->formButtons</span>
-</div>
+$this->afterFormElem</div>
 
 EOT;
         }
@@ -2268,6 +2273,17 @@ EOT;
 
         return $str;
     } // handleFormBannerValues
+
+
+    /**
+     * @param $rec
+     * @return void
+     */
+    private function handleBeforeAndAfter($rec)
+    {
+        $this->beforeFormElem = $rec['before'] ?? '';
+        $this->afterFormElem = $rec['after'] ?? '';
+    } // handleBeforeAndAfter
 
 
     /**
