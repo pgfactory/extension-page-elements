@@ -107,6 +107,9 @@ $uploadResponseBg:      var(--pfy-upload-wrapper-bg, #fff9ee);
   --pfy-form-reveal-border: 1px solid #eee;
 }
 
+input {
+  font-family: inherit; // in particular input[type=date]
+}
 input[type=cancel],
 input[type=submit],
 input[type=button],
