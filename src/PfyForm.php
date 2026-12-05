@@ -3027,6 +3027,7 @@ EOT;
             } else {
                 $this->deadlinePassed .= TransVars::getVariable('pfy-form-deadline-elapsed-warning');
             }
+            Page::addBodyTagClass('pfy-form-deadline-elapsed-state');
         }
         return $this->deadlinePassed;
     } // checkDeadline
@@ -3099,6 +3100,7 @@ EOT;
                     } else {
                         $maxCountExceeded = TransVars::getVariable('pfy-form-maxcount-reached-warning');
                     }
+                    Page::addBodyTagClass('pfy-form-maxcount-reached-state');
                 }
             }
         }
