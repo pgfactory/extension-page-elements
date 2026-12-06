@@ -35,7 +35,7 @@ return function ($args = '')
             'eventSelector' => ['(first or index or all) Defines which events to select.', 'first'],
 
             // output options:
-            'output' => ['[false|icon|buttom|link|file|filepath|true] Defines what is rendered.<br>'.
+            'output' => ['[false|icon|button|link|file|filepath|true] Defines what is rendered.<br>'.
                 '("file" renders the ICS file for debugging.)', 'icon'],
             'linkText' => ['(string) If rendered as a link, this text is used.', '{{ pfy-ical-link-text }}'],
             'tooltip' => ['(string) If rendered as a button, this tooltip is added.', '{{ pfy-ical-link-tooltip }}'],
@@ -43,6 +43,9 @@ return function ($args = '')
             // ics file options:
             'path' => ['(string) Lets you override the location of ics files. '.
                 '(default: "' . PFY_PUBLIC_DOWNLOAD_PATH.'ical/' . '".', null],
+            'saveAllToFile' => ['(string) path to ics file which will contain all selected calendar entries. ' .
+                'This file can be used for a calendar subscription. Option "output" controls rendering of the subscription link. '.
+                '(default: "' . PFY_APP_BASE_URL.'ical/' . '".', null],
             'filename' => ['(string) Defines the ics file name.', null],
             'filePrefix' => ['(string) Defines an optional string to be prepended to ics file names.', null],
         ],
@@ -50,28 +53,28 @@ return function ($args = '')
 
 # $funcName()
 
-Renders a access (icon, link or button) to an ICS file, which users can import to their own agenda.
+Renders an access element (icon, link or button) to an ICS file, which users can use for a calendar subscription.
 
 	\{{ ical(
-		fieldTemplates: {
+		fieldTemplates: {  \// define matching between database and iCal fields
 			_:  {
 				'start': '%start%'
 				'end': '%end%'
-				'title': '%Thema%'
-				'location': '%Ort%'
-				'description': '%Beschreibung%'
-				'organizer': 'Computeria Meilen'
+				'title': '%Topic%'
+				'location': '%Location%'
+				'description': '%Comment%'
+				'organizer': 'My Organisation'
 			}
 			2: {
 				'start': '%start2%'
 				'end': '%end2%'
-				'title': '%Thema%'
-				'location': '%Ort%'
-				'description': '%Beschreibung%'
-				'organizer': 'Computeria Meilen'
+				'title': '%Topic%'
+				'location': '%Location%'
+				'description': '%Comment%'
+				'organizer': 'My Organisation'
 			}
 		}
-		title: 'Testeintrag 1.Mai'
+		title: 'Some test event'
 		events: {
 			0: {
 			start: '2026-05-01 19:15'

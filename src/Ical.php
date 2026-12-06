@@ -7,6 +7,7 @@
 namespace PgFactory\PageFactoryElements;
 use PgFactory\MarkdownPlus\MarkdownPlus;
 use PgFactory\MarkdownPlus\MdPlusHelper;
+use PgFactory\PageFactory\Link;
 use Spatie\IcalendarGenerator\Components\Calendar;
 use Spatie\IcalendarGenerator\Components\Event;
 use DateTime;
@@ -16,6 +17,7 @@ use Spatie\IcalendarGenerator\Enums\EventStatus;
 use function PgFactory\PageFactory\createHash;
 use function PgFactory\PageFactory\fileTime;
 use function PgFactory\PageFactory\isValidEmail;
+use function PgFactory\PageFactory\resolvePath;
 use function PgFactory\PageFactory\writeFile;
 use function PgFactory\PageFactory\preparePath;
 use function PgFactory\PageFactory\translateToFilename;
@@ -32,6 +34,7 @@ class Ical
     const UNIQUE_IDENTIFIER_PREFIX = 'pgfactory_';
 
     const DEFAULT_OPTIONS = [
+        'output' =>     true,
         'linkText' =>   '%icon%',
         'tooltip' =>    '{{ pfy-ical-link-tooltip }}',
         'path' =>       '',
@@ -106,11 +109,53 @@ class Ical
      * @return void
      * @throws \Exception
      */
+    public function saveAllToFile(string $targFile, int $eventsFileTime = 0): string
+    {
+        $this->selectFieldTemplates();
+
+        $targFilePath = Utils::resolvePath($targFile);
+        $tFile = fileTime($targFilePath);
+        if ($eventsFileTime > $tFile) {
+            $icsStr = $this->renderAllICalStr();
+            preparePath($targFilePath, 0755);
+            writeFile($targFilePath, $icsStr, permissions: 0644);
+        }
+
+        if (!$this->options['output']) {
+            return '';
+        }
+
+        $url = Utils::resolveUrl($targFile, includeDomain: true);
+        if ($this->options['output'] === 'link') {
+            $url = Link::render([
+                'url' => $url,
+                'text' => $this->options['linkText'] ?: $url,
+                'title' => $this->options['tooltip'] ?? '',
+                //'icon' => $this->options['icon'] ?? 'calendar_move',
+            ]);
+        }
+        return $url;
+    } // saveAllToFile
+
+
+    /**
+     * @return void
+     * @throws \Exception
+     */
     public function saveToFile(int $referenceTime = 0): void
     {
         $this->selectFieldTemplates();
 
         $icsStr = $this->renderAllICalStr();
+        if ($filename = ($this->options['saveAllToFile'] ?? false)) {
+            $filePath = resolvePath($filename);
+            $tFile = fileTime($filePath);
+            if ($referenceTime < $tFile) {
+                preparePath($filePath, 0755);
+                writeFile($filePath, $icsStr, permissions: 0644);
+            }
+        }
+
         $filename = $this->options['filename'] ?? false;
         $filePath = $this->determineTargetFile(filename: $filename);
 
@@ -507,7 +552,7 @@ class Ical
                 $filename = date('Y-m-d\THi', strtotime($start));
             }
         }
-        $filename = "$path$filePrefix$filename$suffix.ics";
+        $filename = "$filePrefix$filename$suffix.ics";
         $this->path = '';
         $this->filename = $filename;
 
