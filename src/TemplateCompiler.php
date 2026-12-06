@@ -162,7 +162,11 @@ class TemplateCompiler
                 $templateToUse = (string) $templates;
             }
         } else {
-            $templateToUse = $templateOptions[$categoryField] ?? $templateOptions[$elementSelector] ?? '';
+            $templateToUse = $templateOptions[$categoryField] ?? ($templateOptions[$elementSelector] ?? '');
+            if (!$templateToUse) {
+                // if no matching template found, try default elements '*' and '_':
+                $templateToUse = $templateOptions['*'] ?? ($templateOptions['_'] ?? '');
+            }
         }
         return $templateToUse;
     } // getTemplate
