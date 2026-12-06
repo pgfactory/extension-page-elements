@@ -334,7 +334,7 @@ EOT;
 
 <div class="pfy-upload-response-wrapper">
     <div class="pfy-upload-response">{{ pfy-upload-file-relay-explanation }}</div>
-    <div class="pfy-upload-link-wrapper pfy-has-copy-btn">
+    <div class="pfy-upload-link-wrapper pfy-apply-copy-btn">
         <code>$url</code>
     </div>
     <div class="pfy-upload-response2">$explanation2</div>

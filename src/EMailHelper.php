@@ -98,7 +98,7 @@ _pfy-htmlmail-preview
 
 <> {{ pfy-htmlmail-preview-sourcecode }}
 
-@@@@@ .pfy-has-copy-btn
+@@@@@ .pfy-apply-copy-btn
 _pfy-htmlmail-source-code
 @@@@@
 <>
