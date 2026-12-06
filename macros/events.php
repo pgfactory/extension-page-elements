@@ -21,14 +21,14 @@ return function ($args = '')
             'till' => ['[ISO-datetime] If set, defines the end of the selection window.<br>'.
                 'Use letters for rolling values, e.g. "Y" for the current year.<br>'.
                 '(If not set, "unlimited" will be assumed)', false],
-            'count' => ['[int] Defines the number of events to be rendered at most.', 1],
+            'count' => ['[int] Defines the number of events to be rendered at most. (default: 1)', null],
             'offset' => ['[int] Selects events relative to "from". "0" means next event etc. ', 0],
             'template' => ['[string|array] Text (in MarkdownPlus format) defining how data records will '.
                 'be presented.<br>Inject values as \{{ key }}, where key is the name of a data element in the data record.', null],
-            'rrule' => ['[string] Defition string for recurring events. Uses the RRULE syntax (see [icalendar.org](https://icalendar.org)). '.
+            'rrule' => ['[string] Definition string for recurring events. Uses the RRULE syntax (see [icalendar.org](https://icalendar.org)). '.
                 ' -> Use tool to assemble RRULE string: [icalendar.org/rrule-tool.html](https://icalendar.org/rrule-tool.html).', null],
             'markdown' => ['[bool] Whether result shall be markdown compiled.', false],
-            'translate' => ['[bool] Whether result shall be translated compiled (i.e. compiled by TransVar).', false],
+            'translate' => ['[bool] Whether result shall be translated & compiled (i.e. compiled by TransVar).', false],
             'exceptions' => ['[string] Defines dates and ranges to exclude. Examples: `2024-12-24,2024-12-31` or `Y-02-15, Y-04 - Y-06` etc. '.
                 'If day is omitted in ISO-Date string, the entire month is excluded.', null],
             'exceptionsFile' => ['[filename] Retrieves dates and ranges to exclude from a .txt file. '.
@@ -45,9 +45,9 @@ return function ($args = '')
             'iCal' => ['[array] Specifies options for ical creation.<br>In particular defines how to populate ical elements '.
                 '(title, location, description, organizer, status, fullDay, uniqueIdentifier).<br>'.
                 'E.g. iCal: { title: "[XY] \%category\%" }', null],
-            'output' => ['[false|ical] If set to "ical", the output is a link to an .ics file which contains the collection '.
+            'output' => ['[false|ical|link] If set to "ical", the output is a link to an .ics file which contains the collection '.
                 'of all targeted events. False omits output, just updates ics file.<br>If arg is omitted, the ics-link (per event) '.
-                'can be rendered by the template as \{{ icalLink }}.', null],
+                'can be rendered by the template as \{{ icalLink }}.', true],
         ],
         'summary' => <<<EOT
 
@@ -67,41 +67,53 @@ For the macro to work, each record needs to contain at least these fields:
 - ``category`` (optional)
 
 Apart from these, records may contain any number of additional fields. They all can be used in templates 
-as variables, e.g. ``\{{ start }}``. 
+as variables, e.g. ``\{{ start }}`` or ``\{{ location }}``. 
 
-Variable replacement is performed by Twig, TransVars or simply by string replacement. 
-(decided by the "mode" option in the template file.)  
-See <a href='https://twig.symfony.com/doc' target="_blank">Twig Documentation</a> for reference.
+Variable replacement is performed by TwigLight and TransVars. 
 
 ## Rolling Dates
 In arguments ``from`` and ``till`` you can use letters for rolling values, e.g. "Y" for the current year.  
 See <a href='https://www.php.net/manual/en/datetime.format.php' target="_blank">PHP date()</a> for reference.
 
 In some cases, e.g. towards the end of the year, you may want to show events of the next year. 
-For this use the special format `Yn`, where n is the number of days to switch earlier. 
+For this, use the special format `Yn`, where n is the number of days to switch earlier. 
 
 ## Variables: {:.h3}
 - \{{ pfy-no-event-found }}
 - \{{ pfy-no-event-template-found }}
 - \{{ pfy-event-source-filetime-unknown }}
 
-{{ vgap }}
 
-## Working Example
+<> Working Example
 
     \{{ events(
         category: Concert
-        file: '~config/events.json'
+        file: '\~config/events.json'
         count: 3
-        template: { file: '~page/templates.json' }
+        template: { 
+            Festival: '\<p>Category specific template.\..\</p>'
+            *: '\<p>\{{ start|intlDate("l, j. F Y") }}, \<span>{{ start|intlDate("G.i") }}h\</span>\</p>'
+        }
         iCal: {
             title: '[XY] %Title%'  \// renders value of field "Title" in data source
             location: '%Location%'
-            description: '%Descriptino%'
+            description: '%Description%'
             organizer: 'The Organizer'
             prefix: '[xy]'      \// prefix for ical files
         }
     ) }}
+<>
+
+<> RRule Example
+    {{ events(
+        rrule: 'FREQ=MONTHLY;INTERVAL=2;BYDAY=2WE;COUNT=3'
+        startTime: '19:00'
+        endTime:   '20:45'
+        template: { 
+            *: '\<p>\{{ start|intlDate("l, j. F Y") }}, \<span>{{ start|intlDate("G.i") }}h\</span>\</p>'
+        }
+    ) }}
+<>
 
 EOT,
     ];

@@ -22,9 +22,38 @@ use function PgFactory\PageFactory\explodeTrim;
 use function PgFactory\PageFactory\fileTime;
 use function PgFactory\PageFactory\loadFile;
 
-class Events extends DataStore
+class Events
 {
     public $filetime;
+    private array $options;
+    private $srcFileTime = 0;
+    private $events = [];
+    private ?int $count = null;
+    private const DEFAULT_OPTIONS = [
+        'file' => false,
+        'masterFileRecKeyType' => 'index',
+        'iCal' => null,
+        'saveAllToFile' => false,
+        'category' =>  false,
+        'from' => false,
+        'till' => false,
+        'rrule' => false,
+        'shift' => false,
+        'count' =>  null, // special default handling
+        'offset' =>  0,
+        'template' => [],
+        'markdown' =>  false,
+        'translate' =>  false,
+        'exceptions' => false,
+        'exceptionsFile' => false,
+        'startTime' =>  '00:00',
+        'duration' =>  false,
+        'endTime' =>  false,
+        'eventValues' => [],
+        'timePattern' => false,
+        'wrap' =>  true,
+        'output' => true,
+    ];
 
     /**
      * @param array $options
@@ -32,30 +61,7 @@ class Events extends DataStore
      */
     public function __construct(array $options = [])
     {
-        $options['masterFileRecKeyType'] = 'index';
-
-        $file = ($options['file']??false);
-
-        parent::__construct($file, $options);
-
-        if ($file) {
-            if (($ftime = fileTime(Utils::resolvePath($file)))) {
-                $this->filetime = date("d.F Y", $ftime);
-            } else {
-                $this->filetime = '{|! pfy-event-source-filetime-unknown !|}';
-            }
-        }
-        if (isset($options['macroName']) && isset($options['template'])) {
-            if (is_array($options['template'])) {
-                $options['template']['_macroName'] = $options['macroName'];
-            } else {
-                $template = $options['template'];
-                $options['template'] = [];
-                $options['template']['element'] = $template;
-                $options['template']['_macroName'] = $options['macroName'];
-            }
-        }
-        $this->options = $options;
+        $this->parseOptions($options);
     } // __construct
 
 
@@ -65,69 +71,99 @@ class Events extends DataStore
      */
     public function render(array|null $options = null): string
     {
-        if ($options) {
-            $options = array_merge_recursive($this->options, $options);
-        } else {
-            $options = $this->options;
-        }
+        $this->parseOptions($options);
 
-        if (($options['rrule']??false) || ($options['timePattern']??false)) {
-            $events = $this->renderTimePattern();
-            // special case:
-            if (is_string($events)) {
-                return $events;
-            }
-        } else {
+        $this->events = $this->getEvents();
 
-            // get data filtered by category:
-            $sortedData = $this->getData($options['category']??'');
-
-            // select events according to from, till and count parameters. If from missing, time() is assumed:
-            $events = $this->selectEvents($sortedData);
-        }
-
-        if (!$events) {
+        if (!$this->events) {
             return '{{ pfy-no-event-found }}';
+        } elseif (is_string($this->events)) {
+            return $this->events;
         }
 
-        $events = $this->handleExceptions($events);
+        $this->handleExceptions();
 
-        if (($this->options['iCal']??null) !== null) {
-            $icalLink = $this->getICalLink($events);
-            if ($this->options['iCal']['saveAllToFile']??false) {
-                TransVars::setVariable('icalLinkToAll', $icalLink);
-            }
-            $outputOption = $options['output'] ?? '';
-            if ($outputOption === false) {
-                return '';
-            } elseif ($outputOption === 'ical') {
-                return $icalLink;
-            }
-            $this->injectICalLinks($events);
+        if ($icalLink = $this->updateiCalFile()) {
+            return $icalLink;
+        } else {
+            return $this->renderEvents();
         }
+    } // render
+
+
+    /**
+     * @return string|false
+     */
+    private function updateiCalFile(): string|false
+    {
+        if (($this->options['iCal'] === null) || !($this->options['iCal']['saveAllToFile'] ?? false)) {
+            return false;
+        }
+        if ($icalLink = $this->saveAllToFile()) {
+            TransVars::setVariable('icalLinkToAll', $icalLink);
+        }
+        return $icalLink;
+    } // updateiCalFile
+
+
+    /**
+     * @return string
+     * @throws \Exception
+     */
+    private function renderEvents(): string
+    {
+        $options = $this->options;
+        $icalLink = $this->getICalLink();
+        $outputOption = $options['output'];
+        if ($outputOption === false) {
+            return '';
+        } elseif ($outputOption === 'ical') {
+            return $icalLink;
+        }
+        $this->injectICalLinks();
 
         // render by compiling data with template:
-        $templateOptions = TemplateCompiler::sanitizeTemplateOption($options['template']??[]);
-        $mdStr = TemplateCompiler::compile($events, $templateOptions);
+        $templateOptions = TemplateCompiler::sanitizeTemplateOption($options['template']);
+        $mdStr = TemplateCompiler::compile($this->events, $templateOptions);
 
         // finalize:
         $mdStr = $this->cleanup($mdStr);
 
-        // Work-around for HP printer - crashes on these characters:
-        $mdStr = str_replace(['↗', '↘'], ['⇗', '⇘'], $mdStr);
+        $translate = $options['translate'];
+        $mdCompile = $options['markdown'];
 
         // Translate:
-        if ($options['translate']??true) {
-            $mdStr = TransVars::translate($mdStr);
-        }
-
-        // md-compile:
-        if ($options['markdown']??true) {
-            return markdown($mdStr);
+        if ($translate && $mdCompile) {
+            $out = TransVars::compile($mdStr);
+        } elseif ($translate) {
+            $out = TransVars::translate($mdStr);
+        } elseif ($mdCompile) {
+            $out = markdown($mdStr);
         } else {
-            return $mdStr;
+            $out = $mdStr;
         }
-    } // render
+        return $out;
+    } // renderEvents
+
+
+    /**
+     * @param array $options
+     * @return array|mixed
+     * @throws \Exception
+     */
+    private function getEvents(): mixed
+    {
+        if (($this->options['rrule'] ?? false) || ($this->options['timePattern'] ?? false)) {
+            $events = $this->renderTimePattern();
+        } else {
+            // get data filtered by category:
+            $sortedData = $this->getData($this->options['category'] ?? '');
+
+            // select events according to from, till and count parameters. If from missing, time() is assumed:
+            $events = $this->selectEvents($sortedData);
+        }
+        return $events;
+    } // getEvents
 
 
     /**
@@ -135,10 +171,11 @@ class Events extends DataStore
      * @return void
      * @throws \Exception
      */
-    private function injectICalLinks(array &$events): void
+    private function injectICalLinks(): void
     {
+        $events = &$this->events;
         foreach ($events as $i => $event) {
-            $link = $this->getICalLink([$event]);
+            $link = $this->getICalLink();
             $events[$i]['icalLink'] = $link;
         }
     } // injectICalLinks
@@ -149,27 +186,39 @@ class Events extends DataStore
      * @return string
      * @throws \Exception
      */
-    private function getICalLink(array $events): string
+    private function getICalLink(): string
     {
         $iCalOptions = $this->options['iCal'];
+        if (!$iCalOptions) {
+            $iCalOptions = [];
+        }
         $iCalOptions += [
             'tooltip' => '{{ pfy-ical-link-tooltip }}',
             'linkText' => '{{ pfy-ical-link-text }}',
         ];
-        $ical = new Ical($events, $iCalOptions);
+        $ical = new Ical($this->events, $iCalOptions);
 
         $dataFile = Utils::resolvePath($this->options['file']);
         $tDataFile = fileTime($dataFile);
         $ical->saveToFile($tDataFile);
-
-        if ($iCalOptions['saveAllToFile']??false) {
-            $url = Utils::resolveUrls($iCalOptions['saveAllToFile'], forResoucres: true);
-            $url = Utils::normalizePath($url);
-        } else {
-            $url = $ical->renderIcsLink();
-        }
+        $url = $ical->renderIcsLink();
         return $url;
     } // getICalLink
+
+
+    /**
+     * @return string
+     * @throws \Exception
+     */
+    private function saveAllToFile(): string
+    {
+        if ($filename = $this->options['iCal']['saveAllToFile']) {
+            $ical = new Ical($this->events, $this->options['iCal']);
+            $link = $ical->saveAllToFile($filename, $this->srcFileTime);
+            return $this->options['output'] ? $link : '';
+        }
+        return '';
+    } // saveAllToFile
 
 
     // 0 (Sun) bis 6 (Sat)
@@ -180,14 +229,14 @@ class Events extends DataStore
     private function renderTimePattern(): mixed
     {
         // simple pattern, such as current year (='Y'):
-        if ($this->options['timePattern']??false) {
+        if ($this->options['timePattern']) {
             return resolveTimePlaceholders($this->options['timePattern'], false);
         }
 
         $options = $this->options;
 
         // parse rrule:
-        if ($rrule = ($options['rrule'] ?? '')) {
+        if ($rrule = $options['rrule']) {
             $rruleElems = explodeTrim(';', $rrule);
             $rRules = [];
             foreach ($rruleElems as $rule) {
@@ -196,20 +245,21 @@ class Events extends DataStore
             }
         }
 
-        $duration = ($options['duration']??false) ? intval($options['duration']) * 60 : 3600; // s
-        $startTime = $options['startTime']??'00:00';
-        if ($endTime = ($options['endTime']??false)) {
+        $duration = $options['duration'] ? intval($options['duration']) * 60 : 3600; // s
+        $startTime = $options['startTime'];
+        $startTime = str_replace(['.', ':'], '', $startTime);
+        if ($endTime = $options['endTime']) {
             $startT = strtotime('1970-01-01 '.$startTime);
             $endT = strtotime('1970-01-01 '.$endTime);
             $duration = $endT - $startT;
         }
 
         // start and end dates, resp. count (optional):
-        $from = ($options['from']??false)? resolveTimePlaceholders($options['from'], false) : time();
+        $from = $options['from'] ? resolveTimePlaceholders($options['from'], false) : time();
         if ($from && !is_numeric($from)) {
             $from = strtotime($from);
         }
-        $till = ($options['till']??false)? resolveTimePlaceholders($options['till'], false) : false;
+        $till = $options['till'] ? resolveTimePlaceholders($options['till'], false) : false;
         if ($till && !is_numeric($till)) {
             $till = strtotime($till);
         }
@@ -220,28 +270,38 @@ class Events extends DataStore
             if (!$till) {
                 $till = strtotime('+2 year');
             }
-            $options['count'] = false;
             unset($rRules['COUNT']);
         }
+
         if ($from) {
             $rRules['DTSTART'] = self::convertDatetime($from);
         }
         if ($till) {
             $rRules['UNTIL'] = self::convertDatetime($till);
-        } elseif ($count = ($options['count']??false)) {
-            $rRules['COUNT'] = $count;
+        }
+
+        if ($rRules['COUNT'] ?? false) {
+            if ($options['count'] === null) {
+                $this->count = intval($rRules['COUNT']);
+            } else {
+                $this->count = min(intval($rRules['COUNT']), $this->count);
+            }
+            $rRules['COUNT'] = $this->count;
+        } else {
+            $this->count = ($options['count'] === null) ? 999 : $this->count;
         }
 
         // compile rrule:
         try {
             $rrule = new RRule($rRules);
-
-            $event = $options['eventValues'] ?? [];
             $events = [];
-
-            foreach ($rrule as $occurrence) {
+            foreach ($rrule as $i => $occurrence) {
+                if ($i >= $this->count) {
+                    break;
+                }
+                $event = [];
                 $event['start'] = $occurrence->format('Y-m-d\T') . $startTime;
-                $event['end'] = date('Y-m-d\TH:i', strtotime($event['start']) + $duration);
+                $event['end'] = date('Y-m-d\THi', strtotime($event['start']) + $duration);
                 $events[] = $event;
             }
         } catch (\Exception $e) {
@@ -272,20 +332,25 @@ class Events extends DataStore
      * @return array
      * @throws \Kirby\Exception\InvalidArgumentException
      */
-    private function handleExceptions(array $events): array
+    private function handleExceptions(): void
     {
-        $exceptions = [];
         // get exceptions definition:
-        $exceptionsStr = ($this->options['exceptions']??'');
+        $exceptionsStr = $this->options['exceptions'];
         // get exceptions definition from file:
-        if ($file = ($this->options['exceptionsFile']??false)) {
+        if ($file = $this->options['exceptionsFile']) {
             if ($exceptionsStr) {
                 $exceptionsStr .= ',';
             }
             $exceptionsStr .= str_replace("\n", ',', loadFile($file, 'c,h,e'));
         }
+        if (!$exceptionsStr) {
+            return;
+        }
+
+        $events = &$this->events;
         $exceptionsStr = rtrim($exceptionsStr, ',');
 
+        $exceptions = [];
         // parse exceptions definition:
         if ($exceptionsStr) {
             $rawExceptions = explodeTrim(',;', $exceptionsStr);
@@ -320,7 +385,6 @@ class Events extends DataStore
                 }
             }
         }
-        return $events;
     } // handleExceptions
 
 
@@ -331,7 +395,9 @@ class Events extends DataStore
      */
     private function getData(string|false $category): array
     {
-        $data = $this->data(true);
+        $file = $this->options['file'];
+        $db = new DataStore($file, $this->options);
+        $data = $db->data(true);
 
         $sortedData = [];
         $inx = 1;
@@ -379,15 +445,15 @@ class Events extends DataStore
     private function findEvent(array $sortedData, int|false $offset = false): int|false
     {
         $options = $this->options;
-        $offset = ($offset !== false) ? $offset : ($options['offset']??0);
-        $from = $options['from']??0;
+        $offset = ($offset !== false) ? $offset : $options['offset'];
+        $from = $options['from'];
 
         if ($from) {
             $targetDateT = resolveTimePlaceholders($from);
         } else {
             $targetDateT = strtotime(date('Y-m-d')); // round down to last midnight
         }
-        if ($options['shift']??0) {
+        if ($options['shift']) {
             $targetDateT += $options['shift'] * 86400; // shift target date by n days
         }
 
@@ -425,7 +491,7 @@ class Events extends DataStore
             return [];
         }
 
-        $till = $this->options['till']??false;
+        $till = $this->options['till'];
         if ($till) {
             if (is_string($till)) {
                 $till = resolveTimePlaceholders($till);
@@ -433,7 +499,7 @@ class Events extends DataStore
             $count = 999;
         } else {
             $till = PHP_INT_MAX;
-            $count = $this->options['count']??1;
+            $count = $this->count;
         }
         $events = [];
         for ($i = 0; $i < $count; $i++) {
@@ -472,8 +538,9 @@ class Events extends DataStore
      * @return array|false
      * @throws \Exception
      */
-    public function getNextEvent(string|false $category = false, int $offset = 0): array|false
+    public function getNextEvent(string|false $category = false, ?int $offset = null): array|false
     {
+        $offset = ($offset !== null) ? $offset : $this->options['offset'];
         $events = $this->getNextEvents($category, $offset, 1);
         if ($events === false) {
             return false;
@@ -489,13 +556,15 @@ class Events extends DataStore
      * @return array|false
      * @throws \Kirby\Exception\InvalidArgumentException
      */
-    public function getNextEvents(string|false $category = false, int $offset = 0, int|false $count = false): array|false
+    public function getNextEvents(string|false $category = false, ?int $offset = null, ?int $count = null): array|false
     {
         $options = $this->options;
-        $category = $category ?: ($this->options['category']??false);
+        $category = $category ?: $this->options['category'];
+        $offset = ($offset !== null) ? $offset : $options['offset'];
+        $count = ($count !== null) ? $count : $this->count;
 
         // handle case where rrule is specified, rather than events from DB:
-        if (($this->options['rrule']??false) || ($this->options['timePattern']??false)) {
+        if ($this->options['rrule'] || $this->options['timePattern']) {
             $sortedData = $this->renderTimePattern();
             if (is_string($sortedData)) {
                 throw new \Exception("Error in Events: getNextEvents() with rrule returned string instead of array");
@@ -510,21 +579,14 @@ class Events extends DataStore
             $category = preg_replace('/\|.*/', '', $category);
         }
 
-        if (isset($this->options['offset']) && $offset === 0) {
-            $offset = $this->options['offset'];
-        }
         $nextEventInx = $this->findEvent($sortedData, $offset);
         if ($nextEventInx === false) {
             return false;
         }
 
-        if ($count === false) {
-            $count = ($this->options['count']??false) ?: 1;
-        }
-
         $nextEvents = array_splice($sortedData, $nextEventInx, $count);
 
-        $templOptions = $options['template']??[];
+        $templOptions = $options['template'];
         // template options other than $defaultOptions are considered auxiliary elements:
         $defaultOptions = TemplateCompiler::getTemplateDefaultOptionNames();
         $defaultOptions[] = '_macroName';
@@ -546,6 +608,51 @@ class Events extends DataStore
         return $nextEvents;
     } // getNextEvents
 
+
+    /**
+     * @param array|null $options
+     * @return void
+     */
+    private function parseOptions(?array $options): void
+    {
+        if (is_array($options)) {
+            if (isset($options['count'])) {
+                $this->count = ($options['count'] !== null) ? $options['count'] : 1;
+            } else {
+                $this->count = 1;
+            }
+            $options += self::DEFAULT_OPTIONS;
+        } else {
+            $options = $this->options + self::DEFAULT_OPTIONS;
+        }
+
+        if ($file = $options['file']) {
+            if (($ftime = fileTime(Utils::resolvePath($file)))) {
+                $this->filetime = date("d.F Y", $ftime);
+                $this->srcFileTime = $ftime;
+            } else {
+                $this->filetime = '{|! pfy-event-source-filetime-unknown !|}';
+            }
+            $options['file'] = $file;
+        }
+
+        // propagate option 'output'  to iCal:
+        if (!isset($options['iCal']['output'])) {
+            $options['iCal']['output'] = $options['output'];
+        }
+
+        if (isset($options['macroName']) && isset($options['template'])) {
+            if (is_array($options['template'])) {
+                $options['template']['_macroName'] = $options['macroName'];
+            } else {
+                $template = $options['template'];
+                $options['template'] = [];
+                $options['template']['element'] = $template;
+                $options['template']['_macroName'] = $options['macroName'];
+            }
+        }
+        $this->options = $options;
+    } // parseOptions
 
 } // Events
 
