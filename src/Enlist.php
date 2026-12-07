@@ -901,7 +901,7 @@ EOT;
         $eventOptions['macroName'] = $this->options['macroName'];
 
         $sched = new Events($eventOptions);
-        $count = $eventOptions['count'] ?? false;
+        $count = $eventOptions['count'] ?? 1;
         $nextEvents = $sched->getNextEvents(count: $count);
         return $nextEvents;
     } // getScheduleEvents
