@@ -23,7 +23,7 @@ class Dir
     private const DEFAULT_LINK_ELEMENT_TEMPLATE = "- (link: %url% text:%filename% type:%ext% target:_blank) %description%\n";
     private const DEFAULT_DOWNLOAD_ELEMENT_TEMPLATE = "- (link: %download% text:%filename% type:%ext% target:_blank download:true) %description%\n";
     private const DEFAULT_FOLDER_ELEMENT_TEMPLATE = '<> <strong>%basename%</strong>';
-    private const DEFAULT_FOLDER_DOWNLOAD_ICON = '<span title="{{ pfy-dir-download-icon-tooltip }}" data-url="%url%">:cloud_download_alt:</span>';
+    private const DEFAULT_FOLDER_DOWNLOAD_ICON = '<span title="{{ pfy-dir-download-icon-tooltip }}" data-url="' . PFY_PAGE_URL . '?download=%encoded_basename%">:cloud_download_alt:</span>';
     private const PFY_DIR_OPTIONS = [
         'inx'=> 0,
         'template'=> [
@@ -42,6 +42,7 @@ class Dir
         'modifiers'=> '',
         'permission'=> '',
         'asLinks'=> false,
+        'enableDownload'=> false,
         'enableFolderDownload'=> false,
     ];
 
@@ -70,6 +71,7 @@ class Dir
     private $replace = '';
     private $templateOptions = [];
     private bool $permission;
+    private bool $enableDownload;
     private bool $enableFolderDownload;
 
 
@@ -136,7 +138,10 @@ $str
 </div>
 EOT;
         }
-        kirby()->session()->set('pfy.downloadPermission', $this->permission);
+        if ($this->enableDownload || $this->enableFolderDownload) {
+            kirby()->session()->set('pfy.downloadPermission', $this->permission);
+            kirby()->session()->set('pfy.permittedDownloadPath', $args['path']);
+        }
 
         return $str;
     } // render
@@ -412,6 +417,7 @@ EOT;
             'filename'      => str_replace(['(', ')', '_', '~'], ['&#40;', '&#41;', '&#95;', '&#126;'], $filename),
             'filename_raw'  => $filename,
             'basename'      => $basename,
+            'encoded_basename' => urlencode($basename),
             'slug'          => $slug,
             'pageIndex'     => $pageIndex,
             'pageIndex2'    => $pageIndex2, // 2-digit pageIndex
@@ -448,6 +454,7 @@ EOT;
             $options['template']['element'] = $options['template'];
         }
         $this->enableFolderDownload = $args['enableFolderDownload'];
+        $this->enableDownload = $args['enableDownload'];
 
         if (str_contains($this->modifiers, 'DOWNLOAD')) {
             $options['template']['element'] ??= self::DEFAULT_DOWNLOAD_ELEMENT_TEMPLATE;

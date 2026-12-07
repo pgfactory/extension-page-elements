@@ -50,6 +50,7 @@ EOT,
     } else {
         list($options, $str) = $str;
     }
+    $options['enableDownload'] = true;
 
     if ($file = $options['file']) {
         $text = $options['text'] ?: basename($file);
