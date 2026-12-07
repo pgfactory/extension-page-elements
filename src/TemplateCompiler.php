@@ -234,7 +234,7 @@ class TemplateCompiler
      * @param array $vars
      * @return string
      */
-    private static function compileTemplate(string $template, array $vars, int $index): string
+    public static function compileTemplate(string $template, array $vars, int $index): string
     {
         $template = str_replace(['\\n', '\\t'], ["\n", "\t"], $template);
         $template = str_replace('%%', $index, $template);
