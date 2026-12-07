@@ -24,6 +24,7 @@ use function PgFactory\PageFactory\loadFile;
 
 class Events
 {
+    private const MAX_EVENT_NUMBER = 1095; // ~3 years of daily events
     public $filetime;
     private array $options;
     private $srcFileTime = 0;
@@ -287,7 +288,7 @@ class Events
             }
             $rRules['COUNT'] = $this->count;
         } else {
-            $this->count = ($options['count'] === null) ? 999 : $this->count;
+            $this->count = self::MAX_EVENT_NUMBER;
         }
 
         // compile rrule:
@@ -494,7 +495,7 @@ class Events
             if (is_string($till)) {
                 $till = resolveTimePlaceholders($till);
             }
-            $count = 999;
+            $count = self::MAX_EVENT_NUMBER;
         } else {
             $till = PHP_INT_MAX;
             $count = $this->count;
@@ -573,9 +574,9 @@ class Events
         }
 
         // case multiple categories -> extract first for further processing:
-        if (is_string($category) && str_contains($category, '|')) {
-            $category = preg_replace('/\|.*/', '', $category);
-        }
+        //        if (is_string($category) && str_contains($category, '|')) {
+        //            $category = preg_replace('/\|.*/', '', $category);
+        //        }
 
         $nextEventInx = $this->findEvent($sortedData, $offset);
         if ($nextEventInx === false) {
