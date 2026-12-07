@@ -81,8 +81,6 @@ class Events
             return $this->events;
         }
 
-        $this->handleExceptions();
-
         if ($icalLink = $this->updateiCalFile()) {
             return $icalLink;
         } else {
@@ -162,6 +160,7 @@ class Events
             // select events according to from, till and count parameters. If from missing, time() is assumed:
             $events = $this->selectEvents($sortedData);
         }
+        $events = $this->handleExceptions($events);
         return $events;
     } // getEvents
 
@@ -332,7 +331,7 @@ class Events
      * @return array
      * @throws \Kirby\Exception\InvalidArgumentException
      */
-    private function handleExceptions(): void
+    private function handleExceptions(array $events): array
     {
         // get exceptions definition:
         $exceptionsStr = $this->options['exceptions'];
@@ -344,12 +343,10 @@ class Events
             $exceptionsStr .= str_replace("\n", ',', loadFile($file, 'c,h,e'));
         }
         if (!$exceptionsStr) {
-            return;
+            return $events;
         }
 
-        $events = &$this->events;
         $exceptionsStr = rtrim($exceptionsStr, ',');
-
         $exceptions = [];
         // parse exceptions definition:
         if ($exceptionsStr) {
@@ -368,15 +365,15 @@ class Events
                         $till = strtotime('+1day', $from);
                     }
                 }
-                $exceptions[] = [$from, $till];
+                $exceptions[] = [date('Y-m-d\THi', $from), date('Y-m-d\THi', $till)];
             }
         }
 
         // apply exceptions:
         if ($exceptions) {
             foreach ($events as $key => $event) {
-                $evFrom = strtotime($event['start']);
-                $evTill = strtotime($event['end']);
+                $evFrom = $event['start'];
+                $evTill = $event['end'];
                 foreach ($exceptions as $exception) {
                     if ($evFrom >= $exception[0] && $evTill < $exception[1]) {
                         unset($events[$key]);
@@ -385,6 +382,7 @@ class Events
                 }
             }
         }
+        return $events;
     } // handleExceptions
 
 
@@ -583,7 +581,7 @@ class Events
         if ($nextEventInx === false) {
             return false;
         }
-
+        $sortedData = $this->handleExceptions($sortedData);
         $nextEvents = array_splice($sortedData, $nextEventInx, $count);
 
         $templOptions = $options['template'];
