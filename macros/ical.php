@@ -43,9 +43,10 @@ return function ($args = '')
             // ics file options:
             'path' => ['(string) Lets you override the location of ics files. '.
                 '(default: "' . PFY_PUBLIC_DOWNLOAD_PATH.'ical/' . '".', null],
-            'saveAllToFile' => ['(string) path to ics file which will contain all selected calendar entries. ' .
+            'saveToIcsFile' => ['(string) path to ics file which will contain all selected calendar entries. ' .
                 'This file can be used for a calendar subscription. Option "output" controls rendering of the subscription link. '.
                 '(default: "' . PFY_APP_BASE_URL.'ical/' . '".', null],
+            'saveToIcsFileDevMode' => ['(string) If defined, overrides "saveToIcsFile" while in dev mode.', null],
             'filename' => ['(string) Defines the ics file name.', null],
             'filePrefix' => ['(string) Defines an optional string to be prepended to ics file names.', null],
         ],

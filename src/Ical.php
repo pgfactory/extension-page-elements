@@ -106,13 +106,18 @@ class Ical
 
 
     /**
-     * @return void
+     * @param string $targFile
+     * @param int $eventsFileTime
+     * @return string
      * @throws \Exception
      */
-    public function saveAllToFile(string $targFile, int $eventsFileTime = 0): string
+    public function saveToIcsFile(string $targFile, int $eventsFileTime = 0): string
     {
         $this->selectFieldTemplates();
 
+        if ($devModeTargFile = $this->options['saveToIcsFileDevMode']) {
+            $targFile = $devModeTargFile;
+        }
         $targFilePath = Utils::resolvePath($targFile);
         $tFile = fileTime($targFilePath);
         if ($eventsFileTime > $tFile) {
@@ -135,10 +140,11 @@ class Ical
             ]);
         }
         return $url;
-    } // saveAllToFile
+    } // saveToIcsFile
 
 
     /**
+     * @param int $referenceTime
      * @return void
      * @throws \Exception
      */
@@ -147,7 +153,7 @@ class Ical
         $this->selectFieldTemplates();
 
         $icsStr = $this->renderAllICalStr();
-        if ($filename = ($this->options['saveAllToFile'] ?? false)) {
+        if ($filename = ($this->options['saveToIcsFile'] ?? false)) {
             $filePath = resolvePath($filename);
             $tFile = fileTime($filePath);
             if ($referenceTime < $tFile) {

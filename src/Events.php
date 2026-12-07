@@ -33,7 +33,7 @@ class Events
         'file' => false,
         'masterFileRecKeyType' => 'index',
         'iCal' => null,
-        'saveAllToFile' => false,
+        'saveToIcsFile' => false,
         'category' =>  false,
         'from' => false,
         'till' => false,
@@ -94,10 +94,10 @@ class Events
      */
     private function updateiCalFile(): string|false
     {
-        if (($this->options['iCal'] === null) || !($this->options['iCal']['saveAllToFile'] ?? false)) {
+        if (($this->options['iCal'] === null) || !($this->options['iCal']['saveToIcsFile'] ?? false)) {
             return false;
         }
-        if ($icalLink = $this->saveAllToFile()) {
+        if ($icalLink = $this->saveToIcsFile()) {
             TransVars::setVariable('icalLinkToAll', $icalLink);
         }
         return $icalLink;
@@ -209,15 +209,15 @@ class Events
      * @return string
      * @throws \Exception
      */
-    private function saveAllToFile(): string
+    private function saveToIcsFile(): string
     {
-        if ($filename = $this->options['iCal']['saveAllToFile']) {
+        if ($filename = $this->options['iCal']['saveToIcsFile']) {
             $ical = new Ical($this->events, $this->options['iCal']);
-            $link = $ical->saveAllToFile($filename, $this->srcFileTime);
+            $link = $ical->saveToIcsFile($filename, $this->srcFileTime);
             return $this->options['output'] ? $link : '';
         }
         return '';
-    } // saveAllToFile
+    } // saveToIcsFile
 
 
     // 0 (Sun) bis 6 (Sat)

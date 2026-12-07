@@ -403,7 +403,7 @@ EOT;
         if (($this->options['iCal']??null) !== null) {
             $db = new DataStore($this->source);
             $events = $db->data();
-            if ($this->options['iCal']['saveAllToFile']??false) {
+            if ($this->options['iCal']['saveToIcsFile']??false) {
                 $icalLink = $this->getICalLink($events);
                 TransVars::setVariable('icalLink', $icalLink);
             }
@@ -439,8 +439,8 @@ EOT;
         ];
         $link = $this->saveEventsToICal($events, $iCalOptions);
 
-        if ($iCalOptions['saveAllToFile']??false) {
-            $url = Utils::resolveUrls($iCalOptions['saveAllToFile'], forResoucres: true);
+        if ($iCalOptions['saveToIcsFile']??false) {
+            $url = Utils::resolveUrls($iCalOptions['saveToIcsFile'], forResoucres: true);
             return Utils::normalizePath($url);
         }
         return $link;
