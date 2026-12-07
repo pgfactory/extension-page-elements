@@ -132,12 +132,11 @@ class Enlist
             if (str_starts_with($event['eventBanner'], '<h2>Template-Variables')) {
                 return [$event['eventBanner']]; // special case: provide help about available variables
             }
-            if ($this->options['title']) {
-                $title = str_replace('%eventBanner%', $event['eventBanner'], $this->options['title']);
-            } else {
-                $title = $event['eventBanner'];
-            }
-            $this->title = trim(str_replace("\n", ' ', strip_tags($title)));
+            $title = str_replace('%eventBanner%', $event['eventBanner'], ($this->options['title']??''));
+            $title .= ($event['eventBanner'] ?? '');
+            $title = trim(str_replace("\n", ' ', strip_tags($title)));
+            $this->checkDeadline($title, $event['start']);
+            $this->title = $title;
             $this->widgetKey = str_replace('T00:00', '', $event['start']);
 
             $this->initData();
@@ -1030,18 +1029,8 @@ EOT;
     private function parseWidgetOptions(): void
     {
         $options = &$this->options;
-        $title = $options['title'];
-        $deadline = $options['deadline'];
-        if ($deadline) {
-            $deadlineStr = $deadline;
-            $deadline = strtotime($deadline);
-            $title = str_replace('%deadline%', $deadlineStr, $title);
-            if (preg_match('/\d{4}-\d\d-\d\d$/', $deadlineStr)) {
-                $deadline += 86400;
-            }
-            // determine whether list is past deadline:
-            $this->deadlineExpired = ($deadline < time());
-        }
+        $title = (string)$options['title'];
+        $this->checkDeadline($title);
 
         $this->title = $options['title'] = $title;
 
@@ -1062,5 +1051,28 @@ EOT;
             }
         }
     } // parseWidgetOptions
+
+
+    /**
+     * @param string $title
+     * @return void
+     */
+    private function checkDeadline(string &$title, ?string $time = null): void
+    {
+        $deadline = $this->options['deadline'];
+        if (!$deadline) {
+            $this->deadlineExpired = false;
+            return;
+        }
+        $time = ($time === null) ? time() : strtotime($time);
+        $deadline = strtotime($deadline, $time);
+        $deadlineStr = date('Y-m-d H:i', $deadline);
+        $title = str_replace('%deadline%', $deadlineStr, (string)$title);
+        if (preg_match('/\d{4}-\d\d-\d\d$/', $deadlineStr)) {
+            $deadline += 86400;
+        }
+        // determine whether list is past deadline:
+        $this->deadlineExpired = ($deadline < time());
+    } // checkDeadline
 
 } // Enlist
