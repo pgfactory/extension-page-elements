@@ -15,6 +15,7 @@ return function ($args = '')
         'options' => [
             'mode' => ['(simple upload|directed upload|file relay) Selects the mode in which to operate.', 'simple upload'],
             'path' => ['`path` defines the location where uploaded files are stored. (default: &#126;/uploads/)', null],
+            'allowRoot' => ['(bool) If true, the root folder can be selected as upload target.', false],
             'allowMultipleFiles' => ['If true, the user can select and upload multiple files at the time. (default: false)', null],
             'permission' => ['Defines who may upload files. (default: ``loggedin|localhost`` in `directed upload` mode, otherwise ``anybody``)', null],
             'zipFileName' => ['In "file relay" mode with multiple files, this is the name used, ', 'files'],

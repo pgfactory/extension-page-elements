@@ -85,7 +85,7 @@ EOT;
     private function renderForm(string $uploadLabel): string
     {
         $formOptions = [
-            'wrapperClass' => 'pfy-upload-form',
+            'wrapperClass' => 'pfy-upload-form pfy-form-colored',
             'tableOptions' => false,
             'permission' => $this->options['permission'],
             'dataReceivedCallback' => function ($dataRec, $origDataRec) {
@@ -129,9 +129,16 @@ EOT;
     {
         $paths = getDirDeep($this->options['path'], onlyDir: true);
         $l = strlen($this->options['path']);
-        $pathOptions = [];
+        $pathOptions = ['' => '{{ pfy-form-select-empty-option }}'];
+        $allowRoot = $this->options['allowRoot']??false;
+        if (!$allowRoot) {
+            array_shift($paths);
+        }
         foreach ($paths as $path) {
             $value = $label = substr($path, $l);
+            if (!$value) {
+                $value = './';
+            }
             if (!$label) {
                 $label = basename($path);
             } else {
@@ -144,6 +151,9 @@ EOT;
             'label'         => '{{ pfy-upload-path-selection-label }}',
             'options'       => $pathOptions,
         ];
+        if (!$allowRoot)  {
+            $formField['required'] = true;
+        }
         return $formField;
     } // renderTargetPathSelection
 
