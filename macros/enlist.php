@@ -19,8 +19,8 @@ return function ($args = '')
     // Definition of arguments and help-text:
     $config =  [
         'options' => [
-            'nSlots' =>	['[integer] Number of slots to show in the enlistment table. (default: 1)', 1],
-            'nReserveSlots' =>	['[integer] Number of reserve slots to show in the enlistment table. (default: 0)', 0],
+            'nSlots' =>	['[integer] Number of slots to show in the enlistment table. (default: 1)', null],
+            'nReserveSlots' =>	['[integer] Number of reserve slots to show in the enlistment table. (default: 0)', null],
             'title' =>	['[string] Title of enlistment table. (default: false)', null],
             'listId' =>	['[string] Key that identifies data in the dB. Can be used in case the title or position of '.
                 'this list needs to be modified while in use. (default: false)', null],
@@ -36,13 +36,13 @@ return function ($args = '')
 
             'placeholder' => ['Placeholder shown as long as the field is empty.', null],
 
-            'description' =>	['[string] synonyme for "info".', false],
+            'description' =>	['[string] synonyme for "info".', null],
 
             'editable' =>	 ['[bool] If true, users can modify their entries - as long as `freezeTime` has '.
-                'not expired.', false],
+                'not expired. (default: false)', null],
 
             'directlyToReserve' =>	['[bool] If true, the new entry is placed in the reserved section of the list.'.
-                'Thus, other users can continue filling in the normal slots.', false],
+                'Thus, other users can continue filling in the normal slots. (default: false)', null],
 
             'sendConfirmation' =>	['[bool] If true, a confirmation mail is sent to the address stated when '.
                 'somebody enlists. (default: false)', null],
@@ -59,7 +59,7 @@ return function ($args = '')
                 'instead of the names. If "initials", the names initials are shown. (default: false)', null],
             'file' =>	['[filename] Name of the data file in which to store entries. (default: false)', null],
             'admin' =>	['[bool|permissionQuery] Defines who may administrate the enlistment. Default is "true", which '.
-                'means "loggedin|localhost". (default: true)', true],
+                'means "loggedin|localhost". (default: true)', null],
             'adminEmail' => ['[string] The enlist admin\'s email address. Used when creating an email to '.
                 'enlisted people. (default: false)', null],
             'adminMail' =>	['[string] Synonyme for adminEmail.', null],
@@ -68,7 +68,7 @@ return function ($args = '')
                 'The event\'s rendered output becomes available as "%eventBanner%" to form banners.'.
                 '(E.g. `formTop: "\<div>%eventBanner%\</div>"`).<br>'.
                 'Moreover, all values of found event are made available to form banners as `%key%`. '.
-                '(For ref see macro *events()*).', false],
+                '(For ref see macro *events()*).', null],
 
             'ical' =>	['[bool|string|array] If set (and using "schedule"), a calendar icon is added to the list. Clicking on it will '.
                 'download a calendar entry (.ics). The arg\'s value is used as the event SUMMARY (aka event-title). '.
@@ -87,7 +87,7 @@ return function ($args = '')
                 '[freezeTime,sendConfirmation,notifyOwner,obfuscate,admin,adminEmail,class,deadline].'.
                 'Thus, subsequent instances of enlist() may omit these options.', false],
 
-            'rejectRobots' => ['If true, instructions are added to the head tag to reject search-engine robots.', true],
+            'rejectRobots' => ['If true, instructions are added to the head tag to reject search-engine robots. (default: true)', null],
         ],
         'summary' => <<<EOT
 

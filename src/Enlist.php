@@ -33,6 +33,11 @@ class Enlist
         'adminMail', 'schedule', 'rejectRobots'];
     // -> thus excluded: 'file', 'id'
 
+    // Defaults of persistent options. They are applied only after persistent options have been merged
+    // (hence their macro default is null) - otherwise a later invocation could never inherit a preset value.
+    private const PERSISTENT_OPTION_DEFAULTS = ['nSlots' => 1, 'nReserveSlots' => 0, 'editable' => false,
+        'directlyToReserve' => false, 'admin' => true, 'schedule' => false, 'rejectRobots' => true];
+
     private static $initialized = false;
     private static int $enlistWidgetIndex = 0;
     private int|string $widgetInx;
@@ -849,7 +854,8 @@ EOT;
      */
     private function handlePersistentOptions(array &$options, array &$customFields)
     {
-        if ($options['setDefaults'] ?? false) {
+        // an invocation without output (output:false) only serves to preset options, i.e. implies setDefaults:
+        if (($options['setDefaults'] ?? false) || !($options['output'] ?? true)) {
             foreach (self::PERSISTENT_OPTIONS as $key) {
                 if (($options[$key] ?? null) !== null) {
                     self::$persistentOptions[$key] = $options[$key];
@@ -878,9 +884,9 @@ EOT;
         }
         foreach (self::PERSISTENT_OPTIONS as $key) {
             if (!isset($options[$key])) {
-                $options[$key] = null;
+                $options[$key] = self::PERSISTENT_OPTION_DEFAULTS[$key] ?? null;
             }
-        };
+        }
     } // handlePersistentOptions()
 
 
