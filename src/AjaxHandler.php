@@ -254,7 +254,6 @@ class AjaxHandler
             }
         }
 
-        $recKey = $db->find($recKey);
         $rec = $db->getRec($recKey, includeMeta: $includeMeta);
         if (!$rec) {
             exit('"rec not found"');

@@ -66,6 +66,9 @@ return function ($argStr = '')
     }
 ', null],
             'rowCallback' => ['Synonym for cellClickCallback', null],
+            'sources' => ['Union of several data-sources, rendered as one table (instead of "file").<br>'.
+                'Each entry is a source path (e.g. `~config/events.json`) or a source-spec `{source: "...", ...options}`.<br>'.
+                'Example: `sources: {events: ~config/events.json, weekly: {source: "rrule:FREQ=WEEKLY;BYDAY=MO", startTime: "19:00"}}`', null],
             ],
         'summary' => <<<EOT
 # table()
@@ -78,7 +81,28 @@ Renders data as an HTML table.
 - ``--pfy-table-border-color``      16em>> sets table's border color
 - ``--pfy-hint-shadow-color``      16em>> sets color of scroll hint shadows
 
-### Only for special use: 
+### Multiple sources
+
+Instead of a single 'file', several data-sources can be shown as a union via 'sources':
+
+```
+{{ table(
+    sources: {
+        events: ~config/events.json
+        weekly: {
+            source: 'rrule:FREQ=WEEKLY;BYDAY=MO'
+            startTime: '19:00'
+            arguments: {Thema: 'Chorprobe', Ort: 'OMM'}
+        }
+    }
+    order: start
+) }}
+```
+
+Record keys of the union are prefixed with the source-name, e.g. `events:xy`, `weekly:xy`.
+Source-specs accept the options of the respective connector ('rrule': startTime, endTime, from, till, count, arguments; 'page', 'file', ... as usual).
+
+### Only for special use:
 - 'masterFileRecKeyType' \=> 'index' or '_uid' or '_origRecKey' or any recData element as '.xy'
 - 'masterFileRecKeySort' \=> 'asc' or 'desc' 
 - 'masterFileRecKeySortOnElement' \=> name of a recData element as 'xy'
@@ -121,8 +145,15 @@ EOT,
         return $el !== null;
     });
 
-    $file = Utils::resolvePath($file);
-    $ds = new DataTable($file, $args);
+    if ($file) {
+        $file = Utils::resolvePath($file);
+        $ds = new DataTable($file, $args);
+    } elseif (isset($args['sources'])) {
+        // union (or join) of several data-sources, passed to DataTable via option 'sources':
+        $ds = new DataTable([], $args);
+    } else {
+        throw new \Exception("Error in macro table(): either 'file' or 'sources' required as data-source");
+    }
     $str .= $ds->render();
 
     return $str;

@@ -12,6 +12,7 @@ use Nette\Forms\Form;
 use Nette\Utils\Html;
 use PgFactory\MarkdownPlus\MdPlusHelper;
 use PgFactory\MarkdownPlus\Permission;
+use PgFactory\DataManager\DataManagerException;
 use PgFactory\PageFactory\Assets;
 use PgFactory\PageFactory\DataStore;
 use PgFactory\PageFactory\Page;
@@ -1787,7 +1788,7 @@ EOT;
 
         // handle case where url-arg requested presetting given record:
         if ($this->requestedRecKey) {
-            $key = $this->db->find($this->requestedRecKey);
+            $key = $this->db->get($this->requestedRecKey) !== null ? $this->requestedRecKey : null;
             if ($key) {
                 $this->formDataRec = $this->db->getRec($key);
                 $this->formDataRec['_reckey'] = $this->requestedRecKey;
@@ -2713,13 +2714,19 @@ EOT;
         if (is_bool($this->file)) {
             return false;
         }
-        $this->db = new DataStore($this->file, $this->formOptions['dbOptions']);
+        $source = $this->file;
+        if ($this->tableOptions['sources'] ?? false) {
+            // union of several data-sources (as displayed by the embedded table):
+            // writes are routed by record-key prefix to the respective source:
+            $source = $this->tableOptions['sources'];
+        }
+        $this->db = new DataStore($source, $this->formOptions['dbOptions']);
 
         // remember db-file for use by ajax_server.php, if user is form-admin:
         if ($this->isFormAdmin) {
             $pgUri = PFY_PAGE_ID;
             $sessKey = "db:$pgUri:$this->formIndex:file";
-            kirby()->session()->set($sessKey, Utils::resolvePath($this->file));
+            kirby()->session()->set($sessKey, is_array($source) ? $source : Utils::resolvePath($source));
         }
         return $this->db;
     } // openDB
@@ -2793,7 +2800,12 @@ EOT;
             $recId = createHash();
         }
 
-        $this->db->addRec($newRec, recKeyToUse: $recId, flush: $flush);
+        try {
+            $this->db->addRec($newRec, recKeyToUse: $recId, flush: $flush);
+        } catch (DataManagerException $e) {
+            // e.g. record belongs to a read-only source (an 'rrule' row), or is locked by someone else:
+            return $e->getMessage();
+        }
         $recId = $this->db->recId();
         if (is_string($recId)) {
             $this->lastCreatedRecKey = $recId;
@@ -2813,6 +2825,12 @@ EOT;
         }
         $tableOptions = $this->tableOptions;
         $tableOptions['headers'] = $this->prepareTableHeaders();
+
+        if (isset($tableOptions['sources'])) {
+            // union of several data-sources: DataTable takes them via option 'sources', no single file:
+            $this->dataTable = new DataTable([], $tableOptions);
+            return $this->dataTable;
+        }
 
         $file = $this->file;
         if ($tableOptions['file']??false) {
@@ -2927,8 +2945,8 @@ EOT;
         }
 
         $this->openDB();
-        if ($key = $this->db->find($recKey)) {
-            $this->db->deleteRec($key, true);
+        if ($this->db->get($recKey) !== null) {
+            $this->db->deleteRec($recKey, true);
         }
         return true;
     } // handleDeleteRequest

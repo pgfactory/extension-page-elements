@@ -2,12 +2,15 @@
 
 namespace PgFactory\PageFactoryElements;
 
+use PgFactory\DataManager\Data2D;
+use PgFactory\DataManager\DataManagerException;
 use PgFactory\MarkdownPlus\MdPlusHelper;
 use PgFactory\MarkdownPlus\Permission;
 use PgFactory\PageFactory\Assets;
 use PgFactory\PageFactory\DataStore;
+use PgFactory\PageFactory\Download;
+use PgFactory\PageFactory\OfficeFormat;
 use PgFactory\PageFactory\Page;
-use PgFactory\PageFactory\Data2DSet as Data2DSet;
 use PgFactory\PageFactory\TransVars;
 use PgFactory\PageFactory\Utils;
 use function \PgFactory\PageFactory\explodeTrim;
@@ -105,8 +108,7 @@ class DataTable
     private bool $dialogInitialized = false;
     public bool $announceEmptyTable;
     private $archiveDb;
-    private $data2Dset;
-    private $officeFormatAvailable = false;
+    private ?Data2D $data2D = null;
     private array $colClasses; // used by Enlist
     private array $rowClasses; // used by Enlist
     private string $placeholderForUndefined;
@@ -271,7 +273,7 @@ EOT;
     private function renderTableRow(int $r, int|string $recKey): string
     {
         $rowClass = $this->rowClasses[$r - 1] ?? '';
-        $locked = $this->data2Dset->isLocked($recKey);
+        $locked = $this->data2D->isLocked($recKey);
         $rowClass .= $locked ? ' pfy-rec-locked' : '';
         $dataRecKey = $this->dataReference ? " data-reckey='$recKey'" : '';
         $out = "    <tr class='pfy-row-$r $rowClass'$dataRecKey>\n";
@@ -464,16 +466,23 @@ EOT;
      */
     private function prepareTableData(): void
     {
-        if ($this->file) {
+        if (isset($this->options['sources'])) {
+            // union (or join) of several data-sources, via DataManager's 'sources' option:
+            $this->data2D = new Data2D($this->options);
+            $this->tableData = $this->data2D->data();
+
+        } elseif ($this->file) {
             $options = $this->options;
-            $options['masterFileRecKeyType'] = 'reckey';
-            $this->data2Dset = new Data2DSet($this->file, $options);
-            $this->tableData = $this->data2Dset->data();
+            $options['source'] = $this->file;
+            $this->data2D = new Data2D($options);
+            $this->tableData = $this->data2D->data();
 
         } elseif ($this->tableData !== null) {
             $this->options['tableName'] = ($this->options['tableName'] ?? false) ?: "table-$this->inx";
-            $this->data2Dset = new Data2DSet($this->tableData, $this->options);
-            $this->tableData = $this->data2Dset->normalizeData();
+            $options = $this->options;
+            $options['records'] = $this->tableData;
+            $this->data2D = new Data2D($options);
+            $this->tableData = $this->data2D->normalizeData();
         } else {
             throw new \Exception("DataTable: either file or array required as input");
         }
@@ -485,7 +494,7 @@ EOT;
      */
     private function prepareHeaderRow()
     {
-        $this->tableHeaders = $this->data2Dset->getColHeaders();
+        $this->tableHeaders = $this->data2D->getColHeaders();
     } // prepareHeaderRow
 
 
@@ -860,7 +869,7 @@ EOT;
     private function renderTableDownloadButton(): string
     {
         $button = '';
-        if (Data2DSet::checkOfficeFormatIsAvailable()) {
+        if (self::checkOfficeFormatIsAvailable()) {
             $url = $this->exportDownloadDocs();
             if (!$url) {
                 return '';
@@ -918,14 +927,49 @@ EOT;
 
 
     /**
-     * Prepares data for download -> converts and saves in temp files.
-     * @return string
+     * Prepares data for download -> converts and saves in a temp file.
+     * @return string  "~/?download=..." URL, or '' if there is nothing to export
      * @throws \Exception
      */
     private function exportDownloadDocs(): string
     {
-        return $this->data2Dset->export(fileType: 'office');
+        $rows = $this->data2D->data();
+        if (!$rows) {
+            return '';
+        }
+
+        // download filename: option, else name of master file, else table name:
+        $basename = ($this->options['downloadFilename'] ?? '')
+            ?: basename((string)$this->file)
+            ?: ($this->options['tableName'] ?: 'download');
+
+        $officeAvailable = self::checkOfficeFormatIsAvailable();
+        $targetFile = PFY_PROTECTED_DOWNLOAD_PATH . $basename . '.' . ($officeAvailable ? 'xlsx' : 'csv');
+        $toFile = Utils::resolvePath($targetFile);
+        if ($this->file && $toFile === $this->file) {
+            throw new \Exception("Export to original data file '$toFile' is not allowed.");
+        }
+        Download::setupDownloadFolder($toFile); // make sure the protected download folder is properly set up
+
+        if ($officeAvailable) {
+            $data = ['header' => $this->data2D->getColHeaders()] + $rows;
+            (new OfficeFormat($data))->export($toFile);
+        } else {
+            $this->data2D->exportToCsv($toFile);
+        }
+
+        $targetFile = str_replace(PFY_PROTECTED_DOWNLOAD_PATH, '', $targetFile);
+        return "~/?download=$targetFile";
     } // exportDownloadDocs
+
+
+    /**
+     * @return bool
+     */
+    private static function checkOfficeFormatIsAvailable(): bool
+    {
+        return class_exists('PhpOffice\PhpSpreadsheet\Spreadsheet');
+    } // checkOfficeFormatIsAvailable
 
 
     /**
@@ -936,11 +980,11 @@ EOT;
     private function archive($key)
     {
         // in case data was empty and we added an empty rec, remove it again here:
-        $rec = $this->data2Dset->getRec($key);
+        $rec = $this->data2D->getRec($key);
         if (!$rec) {
             return;
         }
-        $this->data2Dset->deleteRec($key);
+        $this->data2D->deleteRec($key);
         $this->archiveDb->addRec($rec);
     } // archive
 
@@ -985,8 +1029,8 @@ EOT;
      */
     public function getSize(): int|false
     {
-        if ($this->data2Dset) {
-            return $this->data2Dset->getSize();
+        if ($this->data2D) {
+            return $this->data2D->getSize();
         } else {
             throw new \Exception("Error: DataTable operating in array-, not file-mode");
         }
@@ -999,8 +1043,8 @@ EOT;
      */
     public function purge(): void
     {
-        if ($this->data2Dset) {
-            $this->data2Dset->purge();
+        if ($this->data2D) {
+            $this->data2D->purge();
         } else {
             throw new \Exception("Error: DataTable operating in array-, not file-mode");
         }
@@ -1016,8 +1060,8 @@ EOT;
      */
     public function addRec(array $rec, bool $flush = true, $recKeyToUse = false)
     {
-        if ($this->data2Dset) {
-            $this->data2Dset->addRec($rec, $flush, $recKeyToUse);
+        if ($this->data2D) {
+            $this->data2D->addRec($rec, $flush, $recKeyToUse);
         } else {
             throw new \Exception("Error: DataTable operating in array-, not file-mode");
         }
@@ -1076,23 +1120,32 @@ EOT;
 
         $archiveMode = ($mode === 'archive'); // ?archive
         if ($archiveMode) {
+            if (!$this->file) {
+                throw new \Exception("Error: DataTable: option 'archive' requires a single 'file' as data-source (not supported with 'sources')");
+            }
             $archiveFile = $this->file;
             $archiveFile = fileExt($archiveFile, true) . '.archive.' . fileExt($archiveFile);
             $this->archiveDb = new DataStore($archiveFile);
             $msg = '{{ pfy-form-rec-archived }}';
         }
         if ($keysSelected) {
-            if ($this->data2Dset) {
+            if ($this->data2D) {
                 foreach ($keysSelected as $key) {
                     if (strlen($key) > 4) { // skip _hdr and empty records
                         if ($archiveMode) {
                             $this->archive($key);
                         } else {
-                            $this->data2Dset->deleteRec($key);
+                            try {
+                                $this->data2D->deleteRec($key);
+                            } catch (DataManagerException $e) {
+                                // e.g. record belongs to a read-only source (an 'rrule' row),
+                                // or is locked by someone else: skip this record, delete the rest:
+                                mylog("DataTable: record '$key' not deleted: " . $e->getMessage());
+                            }
                         }
                     }
                 }
-                $this->data2Dset->flush();
+                $this->data2D->flush();
                 $url = PFY_HOST_URL . ltrim($_SERVER['REQUEST_URI'], '/');
                 $url = preg_replace('/[?&](delete|archive)/', '', $url);
                 reloadAgent(target: $url, message: $msg);
@@ -1193,13 +1246,17 @@ EOT;
         if ($options['tableHeaders'] ?? false) {
             throw new \Exception("Error: DataTable: arg 'tableHeaders' is deprecated");
         }
-        $this->tableHeaders = $options['headers'] = $options['headers'] ?? true;
+        // Data2D expects a truthy 'headers' for "show all columns" (Data2DSet did the same with falsy values):
+        $this->tableHeaders = $options['headers'] = $options['headers'] ?: true;
 
         if (is_string($dataSrc)) {
             $this->file = $dataSrc;
         } elseif (is_array($dataSrc)) {
             $this->tableData = $dataSrc;
             $options['tableName'] = $options['tableName'] ?: "table-$this->inx";
+        }
+        if (isset($options['sources']) && ($this->file || $this->tableData)) {
+            throw new \Exception("Error: DataTable: data-source given twice - use either file/array or 'sources', not both");
         }
 
         $this->tableId = $options['tableId'] ?: "pfy-table-$this->inx";
