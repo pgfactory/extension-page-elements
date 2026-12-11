@@ -14,7 +14,7 @@
 
 namespace PgFactory\PageFactoryElements;
 
-use PgFactory\DataManager\DataManager;
+use PgFactory\DataManager\EventData;
 use PgFactory\PageFactory\TransVars;
 use PgFactory\PageFactory\Utils;
 use RRule\RRule;
@@ -42,7 +42,7 @@ class Events
         'shift' => false,
         'count' =>  null, // special default handling
         'offset' =>  0,
-        'template' => [],
+        'template' =>  '\ {{ start|date("l, j.F Y") }} {{ start|date("H.i") }} – {{ end|date("H.i") }}  ',
         'markdown' =>  false,
         'translate' =>  false,
         'exceptions' => false,
@@ -155,11 +155,8 @@ class Events
         if (($this->options['rrule'] ?? false) || ($this->options['timePattern'] ?? false)) {
             $events = $this->renderTimePattern();
         } else {
-            // get data filtered by category:
-            $sortedData = $this->getData($this->options['category'] ?? '');
-
             // select events according to from, till and count parameters. If from missing, time() is assumed:
-            $events = $this->selectEvents($sortedData);
+            $events = $this->selectEvents();
         }
         $events = $this->handleExceptions($events);
         return $events;
@@ -388,56 +385,42 @@ class Events
 
 
     /**
-     * @param string $category
-     * @return array
-     * @throws \Exception
+     * The event data behind the 'file' option, as an EventData instance. Only 'source' and
+     * 'reference' are passed on: the remaining options are handled by this class (e.g. 'count',
+     * which would collide with the DataManager option of the same name).
+     * @return EventData
      */
-    private function getData(string|false $category): array
+    private function getEventData(): EventData
     {
-        $file = $this->options['file'];
-        $db = new DataManager(array_merge($this->options, ['source' => $file]));
-        $data = $db->data(true);
-
-        $sortedData = [];
-        $inx = 1;
-        foreach ($data as $rec) {
-            $start = $rec['start'] ?? '';
-            if ($start) {
-                if (str_contains($start, 'T')) {
-                    $start = str_replace('T', ' ',$start);
-                }
-                if (!isset($sortedData[$start])) {
-                    $sortedData[$start] = $rec;
-                } else {
-                    $sortedData[$start.$inx] = $rec;
-                    $inx++;
-                }
-            }
-        }
-
-        if ($category) {
-            if (strpbrk($category, '|,')) {
-                $categories = explodeTrim('|,', $category);
-                $sortedData = array_filter($sortedData, function ($rec) use ($categories) {
-                    foreach ($categories as $category) {
-                        if ($category === ($rec['category'] ?? false)) {
-                            return true;
-                        }
-                    }
-                    return false;
-                });
-            } else {
-                $sortedData = array_filter($sortedData, function ($rec) use ($category) {
-                    return $category === ($rec['category'] ?? false);
-                });
-            }
-        }
-        ksort($sortedData);
-        return array_values($sortedData);
-    } // getData
+        return new EventData([
+            'source' => $this->options['file'],
+            'reference' => $this->referenceTime(),
+        ]);
+    } // getEventData
 
 
     /**
+     * Reference point of the time axis: the 'from' date (placeholders resolved), else the start
+     * of the current day; 'shift' moves it by n days.
+     * @return int  unix timestamp
+     */
+    private function referenceTime(): int
+    {
+        $options = $this->options;
+        $reference = $options['from']
+            ? (int) resolveTimePlaceholders($options['from'])
+            : strtotime(date('Y-m-d'));
+        if ($options['shift']) {
+            $reference += $options['shift'] * 86400;
+        }
+        return $reference;
+    } // referenceTime
+
+
+    /**
+     * Index of the first event whose start is at or after the reference point, shifted by
+     * $offset; false if none. Used for the rrule/timePattern branch only - events from a data
+     * file go through EventData, which applies the same reference semantics.
      * @param array $sortedData
      * @return int|false
      */
@@ -445,16 +428,7 @@ class Events
     {
         $options = $this->options;
         $offset = ($offset !== false) ? $offset : $options['offset'];
-        $from = $options['from'];
-
-        if ($from) {
-            $targetDateT = resolveTimePlaceholders($from);
-        } else {
-            $targetDateT = strtotime(date('Y-m-d')); // round down to last midnight
-        }
-        if ($options['shift']) {
-            $targetDateT += $options['shift'] * 86400; // shift target date by n days
-        }
+        $targetDateT = $this->referenceTime();
 
         // find the record
         $found = false;
@@ -480,41 +454,39 @@ class Events
 
 
     /**
-     * @param $sortedData
+     * The events to render: those from the reference point on, limited by 'till' and 'count'.
      * @return array
      */
-    private function selectEvents(array $sortedData): array
+    private function selectEvents(): array
     {
-        $first = $this->findEvent($sortedData);
-        if ($first === false) {
+        $till = $this->options['till'];
+        $count = $till ? self::MAX_EVENT_NUMBER : $this->count;
+        $events = $this->getEventData()->getNextEvents(
+            $this->options['category'] ?: false,
+            $this->options['offset'],
+            $count,
+            withMeta: true,
+        );
+        if ($events === false) {
             return [];
         }
 
-        $till = $this->options['till'];
         if ($till) {
             if (is_string($till)) {
                 $till = resolveTimePlaceholders($till);
             }
-            $count = self::MAX_EVENT_NUMBER;
-        } else {
-            $till = PHP_INT_MAX;
-            $count = $this->count;
-        }
-        $events = [];
-        for ($i = 0; $i < $count; $i++) {
-            $event = $sortedData[$first + $i]??false;
-            if (!$event) {
-                break;
+            $selected = [];
+            foreach ($events as $event) {
+                $end = $event['end'] ?? 0;
+                if (!$end) {
+                    $end = $event['start'] ?? 0;
+                }
+                if (strtotime($end) > $till) {
+                    break;
+                }
+                $selected[] = $event;
             }
-            $end = $event['end']??0;
-            if (!$end) {
-                $end = $event['start'] ?? 0;
-            }
-            $endT = strtotime($end);
-            if ($endT > $till) {
-                break;
-            }
-            $events[] = $event;
+            return $selected;
         }
         return $events;
     } // selectEvents
@@ -568,24 +540,26 @@ class Events
             if (is_string($sortedData)) {
                 throw new \Exception("Error in Events: getNextEvents() with rrule returned string instead of array");
             }
+            $nextEventInx = $this->findEvent($sortedData, $offset);
+            if ($nextEventInx === false) {
+                return false;
+            }
+            $sortedData = $this->handleExceptions($sortedData);
+            $nextEvents = array_splice($sortedData, $nextEventInx, $count);
         } else {
-            // get events from DB:
-            $sortedData = $this->getData($category);
+            // get events from the event data:
+            $nextEvents = $this->getEventData()->getNextEvents($category, $offset, $count, withMeta: true);
+            if ($nextEvents === false) {
+                return false;
+            }
+            // exceptions are removed after the selection, so that the selection stays valid:
+            $nextEvents = array_values($this->handleExceptions($nextEvents));
         }
-
-        // case multiple categories -> extract first for further processing:
-        //        if (is_string($category) && str_contains($category, '|')) {
-        //            $category = preg_replace('/\|.*/', '', $category);
-        //        }
-
-        $nextEventInx = $this->findEvent($sortedData, $offset);
-        if ($nextEventInx === false) {
-            return false;
-        }
-        $sortedData = $this->handleExceptions($sortedData);
-        $nextEvents = array_splice($sortedData, $nextEventInx, $count);
 
         $templOptions = $options['template'];
+        if (is_string($templOptions)) {
+            $templOptions = ['element' => $templOptions];
+        }
         // template options other than $defaultOptions are considered auxiliary elements:
         $defaultOptions = TemplateCompiler::getTemplateDefaultOptionNames();
         $defaultOptions[] = '_macroName';
@@ -615,6 +589,7 @@ class Events
     private function parseOptions(?array $options): void
     {
         if (is_array($options)) {
+            $options =  array_filter($options, fn($value) => $value !== null);
             if (isset($options['count'])) {
                 $this->count = ($options['count'] !== null) ? $options['count'] : 1;
             } else {
