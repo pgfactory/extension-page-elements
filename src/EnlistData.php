@@ -2,7 +2,7 @@
 
 namespace PgFactory\PageFactoryElements;
 
-use PgFactory\PageFactory\DataStore;
+use PgFactory\DataManager\DataManager;
 use PgFactory\PageFactory\TransVars;
 use function PgFactory\PageFactory\reloadAgent;
 use function PgFactory\PageFactory\mylog;
@@ -204,7 +204,7 @@ class EnlistData
      */
     public function prepareWidgetDescr(int|string $widgetKey, array $widgetOptions): array
     {
-        $widgetDescr = $widgetDescr0 = $this->db->getRec($widgetKey);
+        $widgetDescr = $widgetDescr0 = $this->db->get($widgetKey);
         if ($widgetDescr) {
             // make sure slots are initiated:
             if (!isset($widgetDescr['slots'])) {
@@ -309,7 +309,11 @@ class EnlistData
      */
     public function updateWidgetDescr(array $rec, bool $flush = true, $recKeyToUse = false): bool
     {
-        return $this->db->addRec($rec, $flush, $recKeyToUse);
+        if ($recKeyToUse) {
+            $this->db->addOrUpdate((string)$recKeyToUse, $rec);
+            return true;
+        }
+        return (bool)$this->db->add($rec);
     } // updateWidgetDescr
 
 
@@ -350,7 +354,7 @@ class EnlistData
         $this->dataFile = $file;
         $tableOptions = $this->options['tableOptions'] ?? [];
         $tableOptions['masterFileRecKeySort'] = ($tableOptions['masterFileRecKeySort']??true);
-        $this->db = new DataStore($file, $tableOptions);
+        $this->db = new DataManager(array_merge($tableOptions, ['source' => $file]));
 
         $this->enlistWidgets = $this->db->data();
     } // openDb

@@ -14,7 +14,7 @@
 
 namespace PgFactory\PageFactoryElements;
 
-use PgFactory\PageFactory\DataStore;
+use PgFactory\DataManager\DataManager;
 use PgFactory\PageFactory\TransVars;
 use PgFactory\PageFactory\Utils;
 use RRule\RRule;
@@ -395,7 +395,7 @@ class Events
     private function getData(string|false $category): array
     {
         $file = $this->options['file'];
-        $db = new DataStore($file, $this->options);
+        $db = new DataManager(array_merge($this->options, ['source' => $file]));
         $data = $db->data(true);
 
         $sortedData = [];

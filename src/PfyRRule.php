@@ -1,7 +1,7 @@
 <?php
 
 namespace PgFactory\PageFactoryElements;
-use PgFactory\PageFactory\DataStore;
+use PgFactory\DataManager\DataManager;
 use RRule\RRule;
 use function PgFactory\PageFactory\createHash;
 
@@ -20,12 +20,11 @@ class PfyRRule
      */
     public static function save(string $file, array $rRules, array $dataRec, string $recKey = ''): void
     {
-        $db = new DataStore($file);
+        $db = new DataManager(['source' => $file]);
         $events = self::compile($rRules, $dataRec, $recKey);
         foreach ($events as $recKey => $event) {
-            $db->addRec($event, flush:false, recKeyToUse: $recKey);
+            $db->addOrUpdate($recKey, $event);
         }
-        $db->flush();
     } // save
 
 

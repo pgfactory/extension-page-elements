@@ -5,6 +5,7 @@ namespace PgFactory\PageFactory;
  * PageFactory Macro
  */
 
+use PgFactory\DataManager\DataManager;
 use PgFactory\MarkdownPlus\Permission;
 
 return function ($args = '')
@@ -58,7 +59,8 @@ EOT,
     $file = $options['file'] ?: "~data/writable/$pageId.json";
     $sessDbFileKey = "db:$pageId:$writableGroupName:file";
     kirby()->session()->set($sessDbFileKey, Utils::resolvePath($file));
-    $db = new DataStore($file, [
+    $db = new DataManager([
+        'source' => $file,
         'masterFileRecKeyType' => 'key',
         'obfuscateRecKeys' => false,
     ]);
@@ -67,7 +69,7 @@ EOT,
     $rec = $data[$writableGroupName]??[];
     if (!isset($rec['label']) && $groupLabel) {
         $rec['label'] = $groupLabel;
-        $db->updateRec($rec, $writableGroupName, flush:true);
+        $db->update($writableGroupName, $rec);
     }
 
     $textarea = ($options['type']??false) === 'textarea';

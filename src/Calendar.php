@@ -12,7 +12,7 @@ use PgFactory\MarkdownPlus\Permission;
 use PgFactory\PageFactory\Assets;
 use PgFactory\PageFactory\TransVars;
 use PgFactory\PageFactory\Utils;
-use PgFactory\PageFactory\DataStore;
+use PgFactory\DataManager\DataManager;
 use PgFactory\PageFactory\Page;
 use PgFactory\PageFactory\PageFactory;
 use function PgFactory\PageFactory\createHash;
@@ -401,7 +401,7 @@ EOT;
     private function handleICal(): void
     {
         if (($this->options['iCal']??null) !== null) {
-            $db = new DataStore($this->source);
+            $db = new DataManager(['source' => $this->source]);
             $events = $db->data();
             if ($this->options['iCal']['saveToIcsFile']??false) {
                 $icalLink = $this->getICalLink($events);
@@ -565,23 +565,29 @@ EOT;
      */
     private function checkAndFixDB(): bool
     {
-        $db = new DataStore($this->source,[
+        $db = new DataManager([
+            'source' => $this->source,
             'masterFileRecKeyType' => 'index',
             'obfuscateRecKeys' => true,
             'keepDataDuration' => $this->options['keepDataDuration']??false,
             'keepDataOnField'  => 'end',
         ]);
         $data = $db->data(true);
-        $modified = false;
+        $changed = [];
         foreach ($data as $key => $rec) {
             $before = $rec;
             self::normalizeDateTimes($data[$key]);
             if ($data[$key] !== $before) {
-                $modified = true;
+                $changed[$key] = $data[$key];
             }
         }
-        if ($modified) {
-            $db->write($data);
+        if ($changed) {
+            // write all normalized records in one go (update() merges, ignoring meta elements):
+            $db->transaction(function (DataManager $dm) use ($changed) {
+                foreach ($changed as $key => $rec) {
+                    $dm->update($key, $rec);
+                }
+            });
         }
         return true;
     } // checkAndFixDB

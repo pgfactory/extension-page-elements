@@ -10,7 +10,7 @@ namespace PgFactory\PageFactoryElements;
 use Kirby\Data\Yaml;
 use PgFactory\PageFactory\PageFactory;
 use PgFactory\PageFactory\Utils;
-use PgFactory\PageFactory\DataStore;
+use PgFactory\DataManager\DataManager;
 use function PgFactory\PageFactory\createHash;
 use function PgFactory\PageFactory\preparePath;
 use function PgFactory\PageFactory\translateToClassName;
@@ -170,7 +170,7 @@ class AjaxHandler
             exit('"request denied"');
         }
         $db = self::openDb();
-        $res = $db->lockRec($recKey);
+        $res = $db->lock($recKey);
         if (!$res) {
             exit("\"failed to lock rec '$recKey'\"");
         }
@@ -187,7 +187,7 @@ class AjaxHandler
             exit('"request denied"');
         }
         $db = self::openDb();
-        $res = $db->unlockRec($recKey);
+        $res = $db->unlock($recKey);
         if (!$res) {
             exit("\"failed to unlock rec '$recKey'\"");
         }
@@ -203,7 +203,10 @@ class AjaxHandler
         if (!self::$writePermission) {
             exit('"request denied"');
         }
-        (self::openDb())->unlockAllRecs();
+        $db = self::openDb();
+        foreach ($db->keys() as $key) {
+            $db->unlock($key);
+        }
         exit('"ok"');
     } // unlockAllRecs
 
@@ -222,7 +225,7 @@ class AjaxHandler
             Utils::setSessionVar("form-$formInx", $rec);
         }
 
-        unset($rec[PFY_DB_METAREC_KEY]);
+        unset($rec[DataManager::RECKEY], $rec[DataManager::TIMESTAMP]);
         // avoid sending values for password fields (even though they are only a hash):
         // Note: at this point we only have the field name, not the actual type, so it's a best guess.
         array_walk($rec, function (&$v, $k){
@@ -248,13 +251,13 @@ class AjaxHandler
 
         // lock record, if requested:
         if (get('lock') !== null) {
-            if (!$db->lockRec($recKey)) {
+            if (!$db->lock($recKey)) {
                 // rec is locked -> report back:
                 exit('"locked"');
             }
         }
 
-        $rec = $db->getRec($recKey, includeMeta: $includeMeta);
+        $rec = $db->get($recKey, $includeMeta);
         if (!$rec) {
             exit('"rec not found"');
         }
@@ -263,7 +266,7 @@ class AjaxHandler
 
 
     /**
-     * @return object|DataStore
+     * @return object|DataManager
      * @throws \Exception
      */
     private static function openDb(string $masterFileRecKeyType = 'index'): object
@@ -275,9 +278,11 @@ class AjaxHandler
         if (!$file) {
             exit('"Error: file unknown"');
         }
-        $db = new DataStore($file, [
-            'masterFileRecKeyType' => $masterFileRecKeyType,
-        ]);
+        $dbOptions = ['masterFileRecKeyType' => $masterFileRecKeyType];
+        // data-source may be a union (array) as stored by PfyForm: merge the options into it:
+        $db = is_array($file)
+            ? new DataManager(array_merge($file, $dbOptions))
+            : new DataManager(array_merge($dbOptions, ['source' => $file]));
         self::$db = $db;
         return $db;
     } // openDb
@@ -328,14 +333,14 @@ class AjaxHandler
 
         $db = self::openDb();
         if (self::$sessRec['freezePast']) {
-            $rec = $db->getRec($recKey);
+            $rec = $db->get($recKey);
             $start = $rec['start']??'';
             if ($start < date('Y-m-d\TH:i')) {
                 mylog("Rec $recKey not deleted because in the past");
                 return '"Event in the past not deleted"';
             }
         }
-        $db->deleteRec($recKey, flush:true);
+        $db->delete($recKey);
         mylog("Rec $recKey deleted");
         return '"ok"';
     } // deleteCalRec
@@ -354,7 +359,7 @@ class AjaxHandler
     {
         $result = '"ok"';
         $db = self::openDb();
-        $data = $db->data(includeMetaFields: true);
+        $data = $db->data(true);
         usort($data, function($a, $b) {
             return strcmp($a['start'], $b['start']);
         });
@@ -371,14 +376,13 @@ class AjaxHandler
                     }
                 }
                 if ($rec['end'] >= $now) {
-                    $db->deleteRec($recKey);
+                    $db->delete($recKey);
                     mylog("Rec $recKey deleted");
                 } elseif ($frozen) {
                     $result = '"Some event in the past not deleted"';
                 }
             }
         }
-        $db->flush();
         mylog("Group $groupId deleted");
         return $result;
     } // deleteCalGroup
@@ -404,7 +408,7 @@ class AjaxHandler
         }
         $recKey = createHash();
         $db = self::openDb();
-        $db->addRec($rec, true, $recKey);
+        $db->addOrUpdate($recKey, $rec);
         mylog("Event $recKey duplicated");
         return '"ok"';
     } // duplicateCalRec
@@ -474,7 +478,7 @@ class AjaxHandler
         }
 
         $db = self::openDb();
-        $data = $db->data(includeMetaFields:true, recKeyType: 'index');
+        $data = $db->data(true);
         foreach ($data as $i => $rec) {
             if ($rec['allday']??false) {
                 $start = $rec['start'];
@@ -557,7 +561,7 @@ class AjaxHandler
 
         $recKey = get('modifyRec');
         $db = self::openDb();
-        if ($db->isRecLocked($recKey)) {
+        if ($db->isLocked($recKey)) {
             return '"record is locked"';
         }
 
@@ -573,7 +577,7 @@ class AjaxHandler
             }
             $rec['end'] = $end;
         }
-        $db->updateRec($rec, $recKey, true);
+        $db->update($recKey, $rec);
         return '"ok"';
     } // modifyCalRec
 
@@ -613,7 +617,7 @@ class AjaxHandler
         $data = $db->data();
         $rec = $data[$datasrcinx] ?? [];
         $rec[$name] = $value;
-        $db->updateRec($rec, $datasrcinx, flush: true);
+        $db->update($datasrcinx, $rec);
         $res = json_encode([$name => $value]);
         exit($res);
     } // handleWritableWidgetRequests

@@ -3,11 +3,11 @@
 namespace PgFactory\PageFactoryElements;
 
 use PgFactory\DataManager\Data2D;
+use PgFactory\DataManager\DataManager;
 use PgFactory\DataManager\DataManagerException;
 use PgFactory\MarkdownPlus\MdPlusHelper;
 use PgFactory\MarkdownPlus\Permission;
 use PgFactory\PageFactory\Assets;
-use PgFactory\PageFactory\DataStore;
 use PgFactory\PageFactory\Download;
 use PgFactory\PageFactory\OfficeFormat;
 use PgFactory\PageFactory\Page;
@@ -985,7 +985,7 @@ EOT;
             return;
         }
         $this->data2D->deleteRec($key);
-        $this->archiveDb->addRec($rec);
+        $this->archiveDb->add($rec);
     } // archive
 
 
@@ -1125,7 +1125,7 @@ EOT;
             }
             $archiveFile = $this->file;
             $archiveFile = fileExt($archiveFile, true) . '.archive.' . fileExt($archiveFile);
-            $this->archiveDb = new DataStore($archiveFile);
+            $this->archiveDb = new DataManager(['source' => $archiveFile]);
             $msg = '{{ pfy-form-rec-archived }}';
         }
         if ($keysSelected) {

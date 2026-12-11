@@ -3,7 +3,7 @@
 namespace PgFactory\PageFactoryElements;
 
 use PgFactory\PageFactory\Assets;
-use PgFactory\PageFactory\DataStore;
+use PgFactory\DataManager\DataManager;
 use PgFactory\PageFactory\Page;
 use PgFactory\PageFactory\Utils;
 use function PgFactory\PageFactory\fileExt;
@@ -218,8 +218,8 @@ EOT;
                 if ($m[1] === 'file') {
                     $file = Utils::resolvePath($m[2]);
                     if (file_exists($file)) {
-                        $db = new DataStore($file);
-                        $recs = $db->read();
+                        $db = new DataManager(['source' => $file]);
+                        $recs = $db->data();
                         foreach ($recs as $rec) {
                             if (isset($rec[0])) {
                                 $location = trim($this->getLocation($rec[0]), '"\'');

@@ -12,9 +12,9 @@ use Nette\Forms\Form;
 use Nette\Utils\Html;
 use PgFactory\MarkdownPlus\MdPlusHelper;
 use PgFactory\MarkdownPlus\Permission;
+use PgFactory\DataManager\DataManager;
 use PgFactory\DataManager\DataManagerException;
 use PgFactory\PageFactory\Assets;
-use PgFactory\PageFactory\DataStore;
 use PgFactory\PageFactory\Page;
 use PgFactory\PageFactory\PageFactory;
 use PgFactory\PageFactory\TransVars;
@@ -22,7 +22,6 @@ use PgFactory\PageFactory\Utils;
 use PgFactory\PageFactoryElements\Events as Events;
 use PgFactory\PageFactoryElements\DataTable as DataTable;
 use function PgFactory\PageFactory\compileMarkdown;
-use function PgFactory\PageFactory\createHash;
 use function PgFactory\PageFactory\explodeTrim;
 use function PgFactory\PageFactory\explodeTrimAssoc;
 use function PgFactory\PageFactory\fileExt;
@@ -108,7 +107,7 @@ class PfyForm extends Form
             'dontPrint' => [],
         ],
         'dbOptions' => [
-            'keepDataDuration' => false, // -> use DataStore default
+            'keepDataDuration' => false, // -> use DataManager default
             'keepDataOnField' => false,
             'masterFileRecKeyType' => 'index',
             'includeMeta' => true,
@@ -1031,11 +1030,9 @@ class PfyForm extends Form
 
         if (!isset($this->formOptions['dbOptions']['masterFileRecKeySort'])) {
             $this->formOptions['dbOptions']['masterFileRecKeySort'] = true;
-            $this->db->setOption('masterFileRecKeySort', true);
         }
         if (!isset($this->formOptions['dbOptions']['masterFileRecKeySortOnElement'])) {
             $this->formOptions['dbOptions']['masterFileRecKeySortOnElement'] = 'start';
-            $this->db->setOption('masterFileRecKeySortOnElement', 'start');
         }
 
         if ($origFormElemDef['repeatable']??false) {
@@ -1790,7 +1787,7 @@ EOT;
         if ($this->requestedRecKey) {
             $key = $this->db->get($this->requestedRecKey) !== null ? $this->requestedRecKey : null;
             if ($key) {
-                $this->formDataRec = $this->db->getRec($key);
+                $this->formDataRec = $this->db->get($key);
                 $this->formDataRec['_reckey'] = $this->requestedRecKey;
                 if (isset($_GET['asmodified'])) {
                     $this->formDataRec['_isModified'] = true;
@@ -2224,7 +2221,7 @@ EOT;
             $this->openDB();
             if ($this->db) {
                 if ($maxCountOn = $this->formOptions['maxCountOn']) {
-                    $sum = $this->db->sum($maxCountOn);
+                    $sum = $this->sumField($maxCountOn);
                 } else {
                     $sum = $this->db->count();
                 }
@@ -2236,7 +2233,7 @@ EOT;
         if (($maxCount = $this->formOptions['maxCount']) && str_contains($str, '%available')) {
             $this->openDB();
             if ($maxCountOn = $this->formOptions['maxCountOn']) {
-                $currCount = $this->db->sum($maxCountOn);
+                $currCount = $this->sumField($maxCountOn);
             } else {
                 $currCount = $this->db->count();
             }
@@ -2720,7 +2717,10 @@ EOT;
             // writes are routed by record-key prefix to the respective source:
             $source = $this->tableOptions['sources'];
         }
-        $this->db = new DataStore($source, $this->formOptions['dbOptions']);
+        $dbOptions = $this->formOptions['dbOptions'];
+        $this->db = is_array($source)
+            ? new DataManager(array_merge($source, $dbOptions))
+            : new DataManager(array_merge($dbOptions, ['source' => $source]));
 
         // remember db-file for use by ajax_server.php, if user is form-admin:
         if ($this->isFormAdmin) {
@@ -2730,6 +2730,21 @@ EOT;
         }
         return $this->db;
     } // openDB
+
+
+    /**
+     * Sum of an element over all records
+     * @param string $onField
+     * @return int
+     */
+    private function sumField(string $onField): int
+    {
+        $this->openDB();
+        if (!$this->db) {
+            return 0;
+        }
+        return array_sum(array_column($this->db->data(), $onField));
+    } // sumField
 
 
     /**
@@ -2775,9 +2790,8 @@ EOT;
     {
         $events = PfyRRule::compile($this->origReceivedData, $dataRec, $recKey);
         foreach ($events as $recKey => $newRec) {
-            $this->saveRec($newRec, $recKey, flush: false);
+            $this->saveRec($newRec, $recKey);
         }
-        $this->db->flush();
         return false;
     } // saveRruleEvents
 
@@ -2788,28 +2802,24 @@ EOT;
      * @return false|string
      * @throws \Exception
      */
-    private function saveRec(array $newRec, string $recId, bool $flush = true): string|false // error if err-msg
+    private function saveRec(array $newRec, string $recId): string|false // error if err-msg
     {
         $this->openDB();
 
-        if (!$recId && $this->db->recExists($newRec)) {
-            return '{{ pfy-form-warning-record-already-exists }}';
-        }
-
-        if (!$recId || $recId === '_create-new_') {
-            $recId = createHash();
-        }
-
         try {
-            $this->db->addRec($newRec, recKeyToUse: $recId, flush: $flush);
+            if ($recId && $recId !== '_create-new_') {
+                $recId = $this->db->addOrUpdate($recId, $newRec);
+            } else {
+                $recId = $this->db->add($newRec);
+                if ($recId === null) {
+                    return '{{ pfy-form-warning-record-already-exists }}';
+                }
+            }
         } catch (DataManagerException $e) {
             // e.g. record belongs to a read-only source (an 'rrule' row), or is locked by someone else:
             return $e->getMessage();
         }
-        $recId = $this->db->recId();
-        if (is_string($recId)) {
-            $this->lastCreatedRecKey = $recId;
-        }
+        $this->lastCreatedRecKey = $recId;
         return false;
     } // saveRec
 
@@ -2946,7 +2956,7 @@ EOT;
 
         $this->openDB();
         if ($this->db->get($recKey) !== null) {
-            $this->db->deleteRec($recKey, true);
+            $this->db->delete($recKey);
         }
         return true;
     } // handleDeleteRequest
@@ -3073,16 +3083,19 @@ EOT;
         }
         list($available, $maxCount, $currCount) = $this->getAvailableAndMaxCount();
         if ($maxCount) {
+            if ($maxCountNotice = ($this->formOptions['maxCountNotice'] ?? false)) {
+                TransVars::setVariable('pfy-form-maxcount-reached', $maxCountNotice);
+            } else {
+                $maxCountNotice = TransVars::getVariable('pfy-form-maxcount-reached');
+            }
+            $maxCountNotice = "<div class='pfy-form-maxcount-reached'>$maxCountNotice</div>";
+
             if ($dataRec) {
                 $currCount += $pending;
                 // check if maxCount exceeded while new data was submitted -> would be a hacking attempt at this point:
                 if ($currCount > $maxCount) {
                     if (!$isFormAdmin) {
-                        if ($maxCountNotice = ($this->formOptions['maxCountNotice'] ?? false)) {
-                            $maxCountExceeded = $maxCountNotice;
-                        } else {
-                            $maxCountExceeded = '<div class="pfy-form-issue pfy-form-maxcount-reached">{{ pfy-form-maxcount-reached }}</div>';
-                        }
+                        $maxCountExceeded = $maxCountNotice;
                     }
                 }
 
@@ -3110,11 +3123,7 @@ EOT;
                 // simple check while no new data is submitted:
                 if ($currCount >= $maxCount) {
                     if (!$isFormAdmin) {
-                        if ($maxCountNotice = ($this->formOptions['maxCountNotice'] ?? false)) {
-                            $maxCountExceeded = $maxCountNotice;
-                        } else {
-                            $maxCountExceeded = '<div class="pfy-form-issue pfy-form-maxcount-reached">{{ pfy-form-maxcount-reached }}</div>';
-                        }
+                        $maxCountExceeded = $maxCountNotice;
                     } else {
                         $maxCountExceeded = TransVars::getVariable('pfy-form-maxcount-reached-warning');
                     }
@@ -3743,7 +3752,7 @@ EOT;
         if (!($eventOptions = $this->formOptions['schedule']??false)) {
             return;
         }
-        if (!($src = $eventOptions['src']??false)) {
+        if (!($src = ($eventOptions['src']??false) ?: ($eventOptions['source']??false))) {
             if (!($src = $eventOptions['file']??false)) { // allow 'file' as synonyme for 'src'
                 throw new \Exception("Form: option 'schedule' without option 'src'.");
             }
@@ -3892,7 +3901,7 @@ EOT;
         if ($maxCount = $this->formOptions['maxCount']) {
             $this->openDB();
             if ($maxCountOn = $this->formOptions['maxCountOn']) {
-                $currCount = $this->db->sum($maxCountOn);
+                $currCount = $this->sumField($maxCountOn);
             } else {
                 $currCount = $this->db->count();
             }
