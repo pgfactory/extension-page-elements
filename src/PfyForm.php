@@ -3039,7 +3039,7 @@ EOT;
      * @return string|false
      * @throws \Exception
      */
-    private function checkMaxCount(array $dataRec = [], bool $isFormAdmin = null): bool|string
+    private function checkMaxCount(array $dataRec = [], ?bool $isFormAdmin = null): bool|string
     {
         $maxCountExceeded = false;
         $isFormAdmin = ($isFormAdmin === null) ? $this->isFormAdmin : $isFormAdmin;

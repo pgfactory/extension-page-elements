@@ -190,7 +190,7 @@ class Ical
     {
         $fieldTemplates = $this->fieldTemplates;
         $templateSelector = $this->options['templateSelector'];
-        if (isset($fieldTemplates[$templateSelector])) {
+        if ($templateSelector && isset($fieldTemplates[$templateSelector])) {
             $this->selectedFieldTemplates = $fieldTemplates[$templateSelector];
         } else {
             $this->selectedFieldTemplates = $fieldTemplates['_'];
