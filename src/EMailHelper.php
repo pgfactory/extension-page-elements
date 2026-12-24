@@ -17,6 +17,13 @@ const HTML_MAIL_TEMPLATE_HISTORY_FOLDER = '~data/.history/';
 const HTML_MAIL_TEMPLATE_HISTORY_FILE = '_htmlmail-template-history.yaml';
 class EMailHelper
 {
+    const EMAIL_EDITOR_PARTS = [
+        '_pfy-htmlmail-open-form-head',
+        '_pfy-htmlmail-open-form-fields',
+        '_pfy-htmlmail-open-form-submit',
+        '_pfy-htmlmail-open-form-send',
+        '_pfy-htmlmail-open-form-tail',
+    ];
     private string $file = '';
     private string $subject = '';
     private string $markdown = '';
@@ -116,14 +123,9 @@ _pfy-htmlmail-open-form-tail
 EOT;
         $html = markdown($wrapper);
         $html = str_replace(['<p>','</p>'], ['', ''], $html);
-        $html = str_replace('_pfy-htmlmail-open-form-head',   $parts[0], $html);
-        $html = str_replace('_pfy-htmlmail-open-form-fields', $parts[1], $html);
-        $html = str_replace('_pfy-htmlmail-open-form-submit', $parts[3], $html);
-        $html = str_replace('_pfy-htmlmail-open-form-send',   $parts[2], $html);
-        $html = str_replace('_pfy-htmlmail-open-form-tail',   $parts[4], $html);
+        $html = str_replace(self::EMAIL_EDITOR_PARTS,         $parts, $html);
 
-        $html = str_replace('_pfy-htmlmail-preview',          $emailPreview, $html);
-        $html = str_replace('_pfy-htmlmail-source-code',      $sourceCode, $html);
+        $html = str_replace(['_pfy-htmlmail-preview', '_pfy-htmlmail-source-code'], [$emailPreview, $sourceCode], $html);
 
         return $html;
     } // render
