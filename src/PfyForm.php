@@ -1799,7 +1799,7 @@ EOT;
                 Utils::setSessionVar("form-$this->formIndex", $this->formDataRec, overrideKey:$this->formDataId);
             }
         } elseif ($this->keepSubmittedDataInForm) {
-            $rec = Utils::getSessionVar("form-$this->formIndex", [], overrideKey:$this->formDataId);
+            $rec = $this->getRetainedData();
             $this->formDataRec = $rec;
             unset($rec['_isModified']);
             Utils::setSessionVar("form-$this->formIndex", $rec, overrideKey:$this->formDataId);
@@ -2346,10 +2346,6 @@ EOT;
 
         if (($this->formOptions['confirmationText'] === '') || (isset($_GET['quiet']))) {
             $this->showFeedbackInpage = false;
-        }
-
-        if (isset($_POST['cancel'])) {
-            return;
         }
 
         // check presence of $formInxReceived:
@@ -3928,13 +3924,11 @@ EOT;
         }
 
         if (!preg_match('|<span class="pfy-label-wrapper">.*?</span>|ms', $html, $m)) {
-//???        if (!preg_match('|<span class=[\'"]pfy-label-wrapper[\'"]>.*?</span>|ms', $html, $m)) {
             throw new \Exception("Error: CountedChoices group must contain a select-element.");
         }
         $label = $m[0];
         $html = str_replace($label, '', $html);
         if (!preg_match('|(<input .*?>)(<span class="pfy-form-field-description">.*?</span>)</span>|', $html, $m)) {
-/*???        if (!preg_match('|(<input .*?>)(<span class=\'pfy-form-field-description\'>.*?</span>)</span>|', $html, $m)) { */
             throw new \Exception("Error: Menu-select group must contain a select-element.");
         }
         $input = $m[1];
@@ -4017,6 +4011,24 @@ EOT;
         }
         return $html;
     } // handleCountedChoicesGroups
+
+
+    /**
+     * @return mixed
+     */
+    public function getRetainedData(): mixed
+    {
+        return Utils::getSessionVar("form-$this->formIndex", [], overrideKey: $this->formDataId);
+    } // getRetainedData
+
+
+    /**
+     * @return void
+     */
+    public function resetRetainedData(): void
+    {
+        Utils::clearSessionVar("form-$this->formIndex", overrideKey: $this->formDataId);
+    } // resetRetainedData
 
 
     /**
