@@ -20,15 +20,15 @@ class EMailHelper
     const EMAIL_EDITOR_PARTS = [
         '_pfy-htmlmail-open-form-head',
         '_pfy-htmlmail-open-form-fields',
-        '_pfy-htmlmail-open-form-submit',
         '_pfy-htmlmail-open-form-send',
+        '_pfy-htmlmail-open-form-cancel',
+        '_pfy-htmlmail-open-form-submit',
         '_pfy-htmlmail-open-form-tail',
     ];
     private string $file = '';
     private string $subject = '';
     private string $markdown = '';
     private string $css = '';
-    private string $plaintext = '';
     private string $to = '';
     private string|null $from = null;
     private string $fromName = '';
@@ -39,6 +39,8 @@ class EMailHelper
     private array $attachments = [];
     private array|false $schedule = [];
     private array $events = [];
+    private array $retainedData = [];
+    private object|null $form = null;
 
     /**
      * @param array $options
@@ -71,9 +73,10 @@ class EMailHelper
 EOT;
             return $html;
         }
+        list($html, $parts) = $this->renderEditForm();
+
         list($emailPreview, $sourceCode) = $this->renderPreview();
 
-        list($html, $parts) = $this->renderEditForm();
         $subject = $this->subject;
 
         $wrapper = <<<EOT
@@ -115,6 +118,8 @@ _pfy-htmlmail-source-code
 
 @@@@@ .send-mail
 _pfy-htmlmail-open-form-send
+@@@@@ .cancel
+_pfy-htmlmail-open-form-cancel
 @@@@@
 
 _pfy-htmlmail-open-form-tail
@@ -144,15 +149,14 @@ EOT;
             'permission'            => true,
             'retainData'            => true,
             'tableOptions'          => false,
+            'feedback'              => 'notification',
             'dataReceivedCallback'  => fn($dataRec, $origDataRec) => $this->formCallback($dataRec, $origDataRec),
         ];
 
-        $plaintext = HtmlMail::cleanupPlaintext($this->plaintext);
         $formFields = [
             'Subject'   => ['preset' => $this->subject],
             'Markdown'  => ['type' => 'textarea', 'preset' => $this->markdown],
             'Css'       => ['type' => 'textarea', 'preset' => $this->css],
-//            'Text'      => ['type' => 'textarea', 'preset' => $plaintext],
 
             'To'        => ['type' => 'text', 'label'=> '{{ pfy-htmlmail-to }}','class' => 'halve-width', 'preset' => $this->to],
 
@@ -163,28 +167,38 @@ EOT;
                 'callback' => 'sendMailCallback',
             ],
 
-            'cancel'    => ['label' => '{{ pfy-htmlmail-cancel-button }}'],
+            'reset'    => [
+                'type' => 'button',
+                'name' => '_reset',
+                'label' => '{{ pfy-htmlmail-reset-button }}',
+                'callback' => 'pfyHtmlmailResetCallback',
+            ],
             'submit'    => ['label' => '{{ pfy-htmlmail-submit-button }}'],
             '_sendmail' => ['type' => 'hidden', 'value' => false],
+            '_resetData' => ['type' => 'hidden', 'value' => false],
         ];
 
         $frm = new PfyFormSplitSyntax($formOptions);
+        $this->form = $frm;
         list($continue, $html) = $frm->initRenderForm($formFields);
         $parts = [];
         if ($continue) {
             $head1 = $frm->renderFormWrapperHead();
             $head2 = $frm->renderFormPieces(uptoWhich: 'head');
-            $parts[] = "$head1$head2";
-            $parts[] = $frm->renderFormPieces(uptoWhich: 'Css');
-//            $parts[] = $frm->renderFormPieces(uptoWhich: 'Text');
-            $parts[] = $frm->renderFormPieces(uptoWhich: 'Send');
-            $parts[] = $frm->renderFormPieces(uptoWhich: 'rest');
-            $parts[] = $frm->renderFormPieces(uptoWhich: 'tail');
+            $parts[0] = "$head1$head2";
+            $parts[1] = $frm->renderFormPieces(uptoWhich: 'Css');
+            $parts[2] = $frm->renderFormPieces(uptoWhich: 'Send');
+            $parts[3] = $frm->renderFormPieces(uptoWhich: '_reset');
+            $parts[4] = $frm->renderFormPieces(uptoWhich: 'rest');
+            $parts[5] = $frm->renderFormPieces(uptoWhich: 'tail');
         }
+
+        $this->retainedData = $frm->getRetainedData();
+
         $js = <<<EOT
-console.log('sendMailCallback()');
+console.debug('sendMailCallback()');
 function sendMailCallback(ev) {
-    console.log(ev);
+    console.debug(ev);
     const el = ev.target;
     const form = el.closest('form');
     domForOne(form, '[name=_sendmail]', el => {
@@ -192,8 +206,33 @@ function sendMailCallback(ev) {
     });
     form.submit();
 }
+function pfyHtmlmailResetCallback(ev) {
+    console.debug('pfyHtmlmailResetCallback');
+    const form = ev.target.closest('form');
+    domForOne(form, '[name=_resetData]', el => {
+        el.value = true;
+    })
+    form.submit();
+}
 EOT;
         Page::addJs($js);
+        $js = <<<EOT
+console.debug('registering keydown');
+document.addEventListener('keydown', (ev) => {
+    if (ev.keyCode === 83 && (ev.ctrlKey || ev.metaKey)) {
+        const form = ev.target.closest('.pfy-form');
+        if (form) {
+            console.log(`save`);
+            ev.preventDefault();
+            domForOne(form, '[name=_sendmail]', el => {
+                el.value = false;
+            });
+            form.submit();
+        }
+    }
+});
+EOT;
+        Page::addJsReady($js);
 
         return [$html, $parts];
     } // renderEditForm
@@ -206,16 +245,18 @@ EOT;
      */
     public function formCallback(array $dataRec, array $origDataRec): string
     {
+        if ($origDataRec['_resetData']) {
+            $this->form->resetRetainedData();
+            reloadAgent(PFY_PAGE_URL);
+        }
+
         // check whether submitted data has been changed, save it if so:
         $subject = str_replace("\r\n", "\n", $this->subject);
         $markdown = str_replace("\r\n", "\n", $this->markdown);
         $css = str_replace("\r\n", "\n", $this->css);
-//        $plaintext = str_replace("\r\n", "\n", $this->plaintext);
         if ($subject !== ($dataRec['Subject']??'') ||
             $markdown !== ($dataRec['Markdown']??'') ||
             $css !== ($dataRec['Css']??'')
-//            $css !== ($dataRec['Css']??'') ||
-//            $plaintext !== ($dataRec['Text']??'')
         ) {
             // anything changed, then save it:
             $tmp = $dataRec;
@@ -227,14 +268,13 @@ EOT;
             $this->subject = $subject;
             $this->markdown = $markdown;
             $this->css = $css;
-//            $this->plaintext = $plaintext;
 
             $file = HTML_MAIL_TEMPLATE_HISTORY_FOLDER . timestampStr() . HTML_MAIL_TEMPLATE_HISTORY_FILE;
             writeFile($file, $tmp);
         }
 
         // send data if requested:
-        if ($origDataRec['_sendmail']??false) {
+        if (($origDataRec['_sendmail']??false) && ($origDataRec['_sendmail'] !== 'false')) {
             $this->sendMail($dataRec);
             reloadAgent(PFY_PAGE_URL.'?sent');
         }
@@ -273,8 +313,8 @@ EOT;
      */
     private function compileForMail(bool $prettyWrapper = true): string
     {
-        $data = reset($this->events) ?: [];
-        list($html, $plaintext) = HtmlMail::compileForMail($this->markdown, $this->css, data:$data, prettyWrapper: $prettyWrapper);
+        $data = $this->retainedData ?: reset($this->events) ?: [];
+        list($html) = HtmlMail::compileForMail($this->markdown, $this->css, data:$data, prettyWrapper: $prettyWrapper);
         return $html;
     } // compileForMail
 
@@ -287,10 +327,11 @@ EOT;
     private function compileForPreview(bool $prettyWrapper = true): string
     {
         $data = reset($this->events) ?: [];
-        list($html, $plaintext) = HtmlMail::compileForMail($this->markdown, $this->css, data:$data, forPreview: true, prettyWrapper: $prettyWrapper);
-        if ($this->plaintext === '-auto-') {
-            $this->plaintext = $plaintext;
+        $markdown = $this->markdown;
+        if ($this->retainedData) {
+            $markdown = $this->retainedData['Markdown'];
         }
+        list($html) = HtmlMail::compileForMail($markdown, $this->css, data:$data, forPreview: true, prettyWrapper: $prettyWrapper);
         return $html;
     } // compileForPreview
 
@@ -403,11 +444,9 @@ EOT;
         $to = $dataRec['To'] ?? PageFactory::$webmasterEmail;
         $markdown   = $this->markdown;
 
-        $plaintext  = TransVars::translate($this->plaintext, $eventData);
-
         $css        = $this->css;
 
-        list($html, $plaintext, $images) = HtmlMail::compileForMail($markdown, $css, data:$eventData, plaintext: $plaintext);
+        list($html, $plaintext, $images) = HtmlMail::compileForMail($markdown, $css, data:$eventData);
 
         $subject = $dataRec['Subject'] ?? '';
         $plaintext  = TransVars::translate($plaintext, $eventData);
@@ -457,7 +496,6 @@ EOT;
         $this->markdown         = $options['markdown']??'';
         $this->output           = $options['output']??'';
         $this->css              = $options['css']??'';
-        $this->plaintext        = ($options['plainText']??false) ?: '-auto-'; // -auto- means: derive plaintext from markdown
         $this->schedule         = $options['schedule']??false;
         $this->macroName        = $options['macroName']??'';
         $this->to               = ($options['to']??false) ?: PageFactory::$webmasterEmail;
@@ -480,7 +518,6 @@ EOT;
 
         if (preg_match('/\n==== [A-Z]+\n/s', $this->markdown)) {
             list($plaintext1, $this->markdown, $css1) = HtmlMail::parseSections($this->markdown);
-            $this->plaintext = $plaintext1 ?: $this->plaintext;
             $this->css = $css1 ?: $this->css;
         }
 
@@ -494,7 +531,6 @@ EOT;
             $this->subject      = $_POST['Subject']??'';
             $this->markdown     = $_POST['Markdown']??'';
             $this->css          = $_POST['Css']??'';
-            $this->plaintext    = $_POST['Text']??'';
             $this->to           = $_POST['To']??'';
         }
     } // parseOptions
