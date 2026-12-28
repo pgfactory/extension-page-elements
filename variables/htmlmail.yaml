@@ -4,9 +4,9 @@ pfy-htmlmail-submit-button:
   de: 'Vorschau aktualisieren'
   _: 'Refresh preview'
 
-pfy-htmlmail-cancel-button:
-  de: 'Zurück setzen'
-  _: 'Reset'
+pfy-htmlmail-reset-button:
+  de: 'Auf vorgegebenen Text zurück setzen'
+  _: 'Reset to original text'
 
 
 pfy-htmlmail-send-button:

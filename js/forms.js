@@ -668,13 +668,14 @@ const pfyFormsHelper = {
       // --- radio, checkbox
       if (typeof val === 'string') {
         if (val) {
+          val = val.toLowerCase();
           const valPatt = `,${val},`;
           domForEach(fieldWrapperElemEl, 'input', option => {
             const hasNoValue = (option.getAttribute('value') === null);
             if (hasNoValue) { // == single checkbox without value set
               option.checked = !!val;
             } else {
-              const v = ',' + option.value + ',';
+              const v = ',' + option.value.toLowerCase() + ',';
               option.checked = valPatt.includes(v);
             }
           });
@@ -694,9 +695,10 @@ const pfyFormsHelper = {
     } else if (type === 'select' || type === 'multiselect') {
       // --- select
       if (typeof val === 'string') {
+        val = val.toLowerCase();
         val = `,${val},`;
         domForEach(fieldWrapperElemEl, 'option', option => {
-          const v = ',' + option.value + ',';
+          const v = ',' + option.value.toLowerCase() + ',';
           option.selected = val.includes(v);
         });
       } else {
