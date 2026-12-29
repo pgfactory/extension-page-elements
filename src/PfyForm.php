@@ -2843,6 +2843,10 @@ EOT;
             // special case: formOptions[file] != tableOption[file] ==> used where using client cache for large tables
             $file = $tableOptions['file'];
         }
+        if (is_bool($file)) {
+            // 'file' => true: form without data file of its own (e.g. Enlist) -> empty in-memory table:
+            $file = [];
+        }
         $this->dataTable = new DataTable($file, $tableOptions);
         return $this->dataTable;
     } // openDataTable
