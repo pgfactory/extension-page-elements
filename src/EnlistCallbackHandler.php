@@ -228,7 +228,7 @@ class EnlistCallbackHandler
         if ($freezeTime = $widgetDescr['freezeTime'] ?? false) {
             $slots = $this->db->getWidgetSlots($widgetKey);
             $storeTime = $slots[$slotInx]['_time'];
-            $freezeTime = time() - ($freezeTime * PFY_FREEZETIME_UNIT);
+            $freezeTime = time() - ($freezeTime * Enlist::FREEZETIME_UNIT);
             $storeTime = strtotime($storeTime);
             if ($storeTime < $freezeTime) {
                 mylog("EnList error freezeTime exceeded (widgetKey:$widgetKey, slotInx:$slotInx)");

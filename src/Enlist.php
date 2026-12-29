@@ -26,7 +26,7 @@ class Enlist
     private const DELETE_ICON    = '−';
     private const OBFUSCATED_VALUE = '#####';
     private const DEFAULT_DATA_PATH     = '~data/enlist/';
-    private const FREEZETIME_UNIT  = 3600; // => hours
+    public const FREEZETIME_UNIT  = 3600; // => hours
     private const PERSISTENT_OPTIONS = ['nSlots', 'nReserveSlots', 'title', 'freezeTime', 'deadline', 'class',
         'info', 'placeholder', 'ical', 'description', 'editable', 'directlyToReserve',
         'sendConfirmation', 'notifyOwner', 'notifyActivatedReserve', 'obfuscate', 'admin', 'adminEmail',
