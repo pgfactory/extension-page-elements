@@ -1242,6 +1242,7 @@ EOT;
      */
     private function parseOptions( array|string $dataSrc, array $options): void
     {
+        $options = array_filter($options, fn ($field) => $field !== null);
         $options += self::DEFAULT_TABLE_OPTIONS;
         if ($options['tableHeaders'] ?? false) {
             throw new \Exception("Error: DataTable: arg 'tableHeaders' is deprecated");
